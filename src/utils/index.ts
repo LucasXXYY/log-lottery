@@ -29,6 +29,7 @@ export function addOtherInfo(personList: any[]) {
         personList[i].createTime = dayjs(new Date()).format('YYYY-MM-DD HH:mm:ss:ms')
         personList[i].updateTime = dayjs(new Date()).format('YYYY-MM-DD HH:mm:ss:ms')
         personList[i].prizeName = [] as string[]
+        personList[i].prizeItems = [] as string[]
         personList[i].prizeTime = [] as string[]
         personList[i].prizeId = []
         personList[i].isWin = false

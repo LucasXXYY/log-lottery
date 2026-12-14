@@ -231,6 +231,8 @@ export const defaultCurrentPrize = <IPrizeConfig>{
     frequency: 1,
 }
 export const defaultTemporaryPrize = <IPrizeConfig>{
+    batchSize: 1,
+    participantIds: [],
     id: '',
     name: '',
     sort: 0,

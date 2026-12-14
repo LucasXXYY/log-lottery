@@ -5,10 +5,13 @@ import { useI18n } from 'vue-i18n'
 import { HoverTip } from '@/components/index'
 import EditSeparateDialog from '@/components/NumberSeparate/EditSeparateDialog.vue'
 import PageHeader from '@/components/PageHeader/index.vue'
+import TemporaryNames from '@/components/TemporaryNames.vue'
+import { usePrizeConfig as usePrizeStore } from '@/store/prizeConfig'
 import { usePrizeConfig } from './usePrizeConfig'
 
 const { addPrize, resetDefault, delAll, delItem, prizeList, currentPrize, selectedPrize, submitData, changePrizePerson, changePrizeStatus, selectPrize, localImageList } = usePrizeConfig()
 const { t } = useI18n()
+const prizeStore = usePrizeStore()
 </script>
 
 <template>
@@ -39,6 +42,7 @@ const { t } = useI18n()
         </div>
       </template>
     </PageHeader>
+    <TemporaryNames v-model="prizeStore.prizeConfig.temporaryNames" class="my-4" />
     <VueDraggable
       v-model="prizeList"
       :animation="150"

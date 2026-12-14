@@ -12,6 +12,7 @@ export interface IPersonConfig {
     createTime: string
     updateTime: string
     prizeName: string[]
+    prizeItems?: string[]
     prizeId: string[]
     prizeTime: string[]
 }
@@ -25,6 +26,8 @@ export interface IPrizeConfig {
     name: string
     sort: number
     isAll: boolean
+    participantIds?: string[]
+    batchSize?: number
     count: number
     isUsedCount: number
     picture: {

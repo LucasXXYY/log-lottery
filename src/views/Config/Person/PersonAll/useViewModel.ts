@@ -11,6 +11,7 @@ import i18n from '@/locales/i18n'
 import useStore from '@/store'
 import { addOtherInfo } from '@/utils'
 import { readFileBinary, readLocalFileAsArraybuffer } from '@/utils/file'
+import { winnerPrizes } from '@/utils/prize'
 import { tableColumns } from './columns'
 import ImportExcelWorker from './importExcel.worker?worker'
 
@@ -22,7 +23,7 @@ export function useViewModel({ exportInputFileRef }: { exportInputFileRef: Ref<H
     const toast = useToast()
     const worker: Worker | null = new ImportExcelWorker()
     const loading = inject(loadingKey)
-    const personConfig = useStore().personConfig
+    const { personConfig, prizeConfig } = useStore()
     const { getAllPersonList: allPersonList, getAlreadyPersonList: alreadyPersonList } = storeToRefs(personConfig)
     const tableColumnList = tableColumns({ handleDeletePerson: delPersonItem })
     const addPersonModalVisible = ref(false)
@@ -131,6 +132,7 @@ export function useViewModel({ exportInputFileRef }: { exportInputFileRef: Ref<H
             delete data[i].id
             delete data[i].createTime
             delete data[i].updateTime
+            data[i].prizeItems = winnerPrizes(data[i], prizeConfig.prizesById).join(',')
             delete data[i].prizeId
             // 修改字段名称
             if (data[i].isWin) {
@@ -150,7 +152,8 @@ export function useViewModel({ exportInputFileRef }: { exportInputFileRef: Ref<H
             .replaceAll(/department/g, i18n.global.t('data.department'))
             .replaceAll(/name/g, i18n.global.t('data.name'))
             .replaceAll(/identity/g, i18n.global.t('data.identity'))
-            .replaceAll(/prizeName/g, i18n.global.t('data.prizeName'))
+            .replaceAll(/prizeName/g, i18n.global.t('dialog.drawName'))
+            .replaceAll(/prizeItems/g, i18n.global.t('dialog.prize'))
             .replaceAll(/prizeTime/g, i18n.global.t('data.prizeTime'))
 
         data = JSON.parse(dataString)

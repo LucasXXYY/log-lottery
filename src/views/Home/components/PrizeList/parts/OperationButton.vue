@@ -26,7 +26,7 @@ const prizeShow = defineModel('prizeShow', {
         <div class="tooltip tooltip-right" :data-tip="t('tooltip.addActivity')">
           <div
             class="flex items-center w-6 h-8 rounded-r-lg cursor-pointer prize-option bg-slate-500/50"
-            @click="addTemporaryPrize"
+            @click="addTemporaryPrize()"
           >
             <svg-icon name="add" class="w-full h-full" />
           </div>

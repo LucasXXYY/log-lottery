@@ -33,15 +33,20 @@ export function tableColumns(props: IColumnsProps) {
             props: 'identity',
         },
         {
-            label: i18n.global.t('data.prizeName'),
-            props: 'prizeName',
+            label: i18n.global.t('dialog.drawName'),
+            props: 'activity',
             sort: true,
         },
-        props.showPrizeTime && {
-            label: i18n.global.t('data.prizeTime'),
-            props: 'prizeTime',
-
+        {
+            label: i18n.global.t('dialog.prize'),
+            props: 'award',
         },
+        ...(props.showPrizeTime
+            ? [{
+                label: i18n.global.t('data.prizeTime'),
+                props: 'wonAt',
+            }]
+            : []),
         {
             label: i18n.global.t('data.operation'),
             actions: [

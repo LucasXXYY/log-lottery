@@ -6,17 +6,17 @@ import { storeToRefs } from 'pinia'
 import { PerspectiveCamera, Scene } from 'three'
 import { CSS3DObject, CSS3DRenderer } from 'three-css3d'
 import { TrackballControls } from 'three/examples/jsm/controls/TrackballControls.js'
-import { nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useToast } from 'vue-toast-notification'
 import dongSound from '@/assets/audio/end.mp3'
 import enterAudio from '@/assets/audio/enter.wav'
 import worldCupAudio from '@/assets/audio/worldcup.mp3'
-import { CONFETTI_FIRE_MAX_COUNT, SINGLE_TIME_MAX_PERSON_COUNT } from '@/constant/config'
-import { useElementPosition, useElementStyle } from '@/hooks/useElement'
+import { CONFETTI_FIRE_MAX_COUNT } from '@/constant/config'
+import { setCardPerson, useElementPosition, useElementStyle } from '@/hooks/useElement'
 import i18n from '@/locales/i18n'
 import useStore from '@/store'
-import { selectCard } from '@/utils'
 import { rgba } from '@/utils/color'
+import { eligibleParticipants, nextDrawCount } from './participants'
 import { LotteryStatus } from './type'
 import { confettiFire, createSphereVertices, createTableVertices, getRandomElements, initTableData } from './utils'
 
@@ -27,8 +27,6 @@ export function useViewModel() {
     const { personConfig, globalConfig, prizeConfig } = useStore()
     const {
         getAllPersonList: allPersonList,
-        getNotPersonList: notPersonList,
-        getNotThisPrizePersonList: notThisPrizePersonList,
     } = storeToRefs(personConfig)
     const { getCurrentPrize: currentPrize } = storeToRefs(prizeConfig)
     const {
@@ -68,7 +66,22 @@ export function useViewModel() {
     const luckyTargets = ref<any[]>([])
     const luckyCardList = ref<number[]>([])
     const luckyCount = ref(10)
-    const personPool = ref<IPersonConfig[]>([])
+    const personPool = computed(() => eligibleParticipants(allPersonList.value, currentPrize.value))
+    const cardPeople = computed(() => currentPrize.value.participantIds === undefined
+        ? allPersonList.value
+        : personPool.value)
+
+    function cardPerson(index: number) {
+        const people = cardPeople.value
+        return people.length ? people[index % people.length] : undefined
+    }
+
+    watch(cardPeople, () => {
+        objects.value.forEach((object, index) => {
+            setCardPerson(object.element, cardPerson(index))
+        })
+    })
+    let autoStopTimer: ReturnType<typeof setTimeout> | undefined
     const intervalTimer = ref<any>(null)
     const isInitialDone = ref<boolean>(false)
     const animationFrameId = ref<any>(null)
@@ -113,21 +126,18 @@ export function useViewModel() {
 
             const number = document.createElement('div')
             number.className = 'card-id'
-            number.textContent = tableData.value[i].uid
             if (isShowAvatar.value)
                 number.style.display = 'none'
             element.appendChild(number)
 
             const symbol = document.createElement('div')
             symbol.className = 'card-name'
-            symbol.textContent = tableData.value[i].name
             if (isShowAvatar.value)
                 symbol.className = 'card-name card-avatar-name'
             element.appendChild(symbol)
 
             const detail = document.createElement('div')
             detail.className = 'card-detail'
-            detail.innerHTML = `${tableData.value[i].department}<br/>${tableData.value[i].identity}`
             if (isShowAvatar.value)
                 detail.style.display = 'none'
             element.appendChild(detail)
@@ -135,7 +145,6 @@ export function useViewModel() {
             if (isShowAvatar.value) {
                 const avatar = document.createElement('img')
                 avatar.className = 'card-avatar'
-                avatar.src = tableData.value[i].avatar
                 avatar.alt = 'avatar'
                 avatar.style.width = '140px'
                 avatar.style.height = '140px'
@@ -149,7 +158,7 @@ export function useViewModel() {
 
             element = useElementStyle({
                 element,
-                person: tableData.value[i],
+                person: cardPerson(i),
                 index: i,
                 patternList: patternList.value,
                 patternColor: patternColor.value,
@@ -210,28 +219,6 @@ export function useViewModel() {
                     .to({ x: target.rotation.x, y: target.rotation.y, z: target.rotation.z }, Math.random() * duration + duration)
                     .easing(TWEEN.Easing.Exponential.InOut)
                     .start()
-                    .onComplete(() => {
-                        if (luckyCardList.value.length) {
-                            luckyCardList.value.forEach((cardIndex: any) => {
-                                const item = objects.value[cardIndex]
-                                useElementStyle({
-                                    element: item.element,
-                                    person: {} as any,
-                                    index: i,
-                                    patternList: patternList.value,
-                                    patternColor: patternColor.value,
-                                    cardColor: cardColor.value,
-                                    cardSize: cardSize.value,
-                                    scale: 1,
-                                    textSize: textSize.value,
-                                    mod: 'sphere',
-                                })
-                            })
-                        }
-                        luckyTargets.value = []
-                        luckyCardList.value = []
-                        canOperate.value = true
-                    })
             }
 
             // 这个补间用来在位置与旋转补间同步执行，通过onUpdate在每次更新数据后渲染scene和camera
@@ -329,7 +316,6 @@ export function useViewModel() {
                     .onUpdate(render)
                     .start()
                     .onComplete(() => {
-                        canOperate.value = true
                         // camera.value.lookAt(scene.value.position)
                         camera.value.position.y = 0
                         camera.value.position.x = 0
@@ -446,7 +432,7 @@ export function useViewModel() {
      */
     /// <IP_ADDRESS>description 进入抽奖准备状态
     async function enterLottery() {
-        if (!canOperate.value) {
+        if (!canOperate.value || currentStatus.value !== LotteryStatus.init) {
             return
         }
 
@@ -483,11 +469,11 @@ export function useViewModel() {
      * @description 开始抽奖
      */
     function startLottery() {
-        if (!canOperate.value) {
+        if (!canOperate.value || currentStatus.value !== LotteryStatus.ready) {
             return
         }
         // 验证是否已抽完全部奖项
-        if (currentPrize.value.isUsed || !currentPrize.value) {
+        if (!currentPrize.value || currentPrize.value.isUsed) {
             toast.open({
                 message: i18n.global.t('error.personIsAllDone'),
                 type: 'warning',
@@ -497,8 +483,6 @@ export function useViewModel() {
 
             return
         }
-        // personPool.value = currentPrize.value.isAll ? notThisPrizePersonList.value : notPersonList.value
-        personPool.value = currentPrize.value.isAll ? [...notThisPrizePersonList.value] : [...notPersonList.value]
         // 验证抽奖人数是否还够
         if (personPool.value.length < currentPrize.value.count - currentPrize.value.isUsedCount) {
             toast.open({
@@ -510,33 +494,10 @@ export function useViewModel() {
 
             return
         }
-        // 默认置为单次抽奖最大个数
-        luckyCount.value = SINGLE_TIME_MAX_PERSON_COUNT
-        // 还剩多少人未抽
-        let leftover = currentPrize.value.count - currentPrize.value.isUsedCount
-        const customCount = currentPrize.value.separateCount
-        if (customCount && customCount.enable && customCount.countList.length > 0) {
-            for (let i = 0; i < customCount.countList.length; i++) {
-                if (customCount.countList[i].isUsedCount < customCount.countList[i].count) {
-                    // 根据自定义人数来抽取
-                    leftover = customCount.countList[i].count - customCount.countList[i].isUsedCount
-                    break
-                }
-            }
-        }
-        luckyCount.value = leftover < luckyCount.value ? leftover : luckyCount.value
-        // 重构抽奖函数
+        luckyCount.value = Math.min(nextDrawCount(currentPrize.value), objects.value.length)
         luckyTargets.value = getRandomElements(personPool.value, luckyCount.value)
-        luckyTargets.value.forEach((item) => {
-            const index = personPool.value.findIndex(person => person.id === item.id)
-            if (index > -1) {
-                personPool.value.splice(index, 1)
-            }
-        })
-
         toast.open({
-            // message: `现在抽取${currentPrize.value.name} ${leftover}人`,
-            message: i18n.global.t('error.startDraw', { count: currentPrize.value.name, leftover }),
+            message: i18n.global.t('error.startDraw', { count: currentPrize.value.name, leftover: luckyCount.value }),
             type: 'default',
             position: 'top-right',
             duration: 8000,
@@ -548,7 +509,7 @@ export function useViewModel() {
         currentStatus.value = LotteryStatus.running
         rollBall(10, 3000)
         if (definiteTime.value) {
-            setTimeout(() => {
+            autoStopTimer = setTimeout(() => {
                 if (currentStatus.value === LotteryStatus.running) {
                     stopLottery()
                 }
@@ -559,9 +520,10 @@ export function useViewModel() {
      * @description: 停止抽奖，抽出幸运人
      */
     async function stopLottery() {
-        if (!canOperate.value) {
+        if (!canOperate.value || currentStatus.value !== LotteryStatus.running) {
             return
         }
+        clearTimeout(autoStopTimer)
         // 停止抽奖音乐
         stopLotteryMusic()
 
@@ -574,9 +536,9 @@ export function useViewModel() {
         rollBall(0, 1)
 
         const windowSize = { width: window.innerWidth, height: window.innerHeight }
+        luckyCardList.value = getRandomElements(objects.value.map((_, index) => index), luckyTargets.value.length)
         luckyTargets.value.forEach((person: IPersonConfig, index: number) => {
-            const cardIndex = selectCard(luckyCardList.value, tableData.value.length, person.id)
-            luckyCardList.value.push(cardIndex)
+            const cardIndex = luckyCardList.value[index]
             const totalLuckyCount = luckyTargets.value.length
             const item = objects.value[cardIndex]
             const { xTable, yTable, scale } = useElementPosition(
@@ -675,8 +637,8 @@ export function useViewModel() {
     /**
      * @description: 继续,意味着这抽奖作数，计入数据库
      */
-    async function continueLottery() {
-        if (!canOperate.value) {
+    function continueLottery() {
+        if (!canOperate.value || currentStatus.value !== LotteryStatus.end) {
             return
         }
         const customCount = currentPrize.value.separateCount
@@ -689,24 +651,50 @@ export function useViewModel() {
             }
         }
         currentPrize.value.isUsedCount += luckyCount.value
-        luckyCount.value = 0
         if (currentPrize.value.isUsedCount >= currentPrize.value.count) {
             currentPrize.value.isUsed = true
             currentPrize.value.isUsedCount = currentPrize.value.count
         }
         personConfig.addAlreadyPersonList(luckyTargets.value, currentPrize.value)
         prizeConfig.updatePrizeConfig(currentPrize.value)
-        await enterLottery()
+        returnToReady()
     }
-    /**
-     * @description: 放弃本次抽奖，回到初始状态
-     */
-    function quitLottery() {
-        // 停止抽奖音乐
-        stopLotteryMusic()
 
-        enterLottery()
-        currentStatus.value = LotteryStatus.init
+    function quitLottery() {
+        if (!canOperate.value || (currentStatus.value !== LotteryStatus.end && currentStatus.value !== LotteryStatus.running)) {
+            return
+        }
+        returnToReady()
+    }
+
+    // 直接将中奖卡片归位，避免异步入场动画覆盖下一次抽奖状态。
+    function returnToReady() {
+        clearTimeout(autoStopTimer)
+        resetAudioState()
+        rollBall(0.1, 2000)
+        controls.value.reset()
+        for (const index of luckyCardList.value) {
+            const object = objects.value[index]
+            object.position.copy(targets.sphere[index].position)
+            object.rotation.copy(targets.sphere[index].rotation)
+            useElementStyle({
+                element: object.element,
+                person: cardPerson(index),
+                index,
+                patternList: patternList.value,
+                patternColor: patternColor.value,
+                cardColor: cardColor.value,
+                cardSize: cardSize.value,
+                scale: 1,
+                textSize: textSize.value,
+                mod: 'sphere',
+            })
+        }
+        luckyTargets.value = []
+        luckyCardList.value = []
+        luckyCount.value = 0
+        currentStatus.value = LotteryStatus.ready
+        render()
     }
 
     /**
@@ -714,30 +702,20 @@ export function useViewModel() {
      * @param {string} mod 模式
      */
     function randomBallData(mod: 'default' | 'lucky' | 'sphere' = 'default') {
-        // 两秒执行一次
         intervalTimer.value = setInterval(() => {
-            // 产生随机数数组
-            const indexLength = 4
-            const cardRandomIndexArr: number[] = []
-            const personRandomIndexArr: number[] = []
-            for (let i = 0; i < indexLength; i++) {
-                // 解决随机元素概率过于不均等问题
-                const randomCardIndex = Math.floor(Math.random() * (tableData.value.length - 1))
-                const randomPersonIndex = Math.floor(Math.random() * (allPersonList.value.length - 1))
-                if (luckyCardList.value.includes(randomCardIndex)) {
-                    continue
-                }
-                cardRandomIndexArr.push(randomCardIndex)
-                personRandomIndexArr.push(randomPersonIndex)
+            const people = cardPeople.value
+            if (!people.length || !objects.value.length) {
+                return
             }
-            for (let i = 0; i < cardRandomIndexArr.length; i++) {
-                if (!objects.value[cardRandomIndexArr[i]]) {
+            for (let i = 0; i < 4; i++) {
+                const index = Math.floor(Math.random() * objects.value.length)
+                if (luckyCardList.value.includes(index)) {
                     continue
                 }
-                objects.value[cardRandomIndexArr[i]].element = useElementStyle({
-                    element: objects.value[cardRandomIndexArr[i]].element,
-                    person: allPersonList.value[personRandomIndexArr[i]],
-                    index: cardRandomIndexArr[i],
+                useElementStyle({
+                    element: objects.value[index].element,
+                    person: people[Math.floor(Math.random() * people.length)],
+                    index,
                     patternList: patternList.value,
                     patternColor: patternColor.value,
                     cardColor: cardColor.value,
@@ -754,7 +732,10 @@ export function useViewModel() {
      * @description: 键盘监听，快捷键操作
      */
     function listenKeyboard(e: any) {
-        if ((e.keyCode !== 32 || e.keyCode !== 27) && !canOperate.value) {
+        if (document.querySelector('dialog[open]')) {
+            return
+        }
+        if (!canOperate.value || e.repeat || e.target instanceof HTMLButtonElement) {
             return
         }
         if (e.keyCode === 27 && currentStatus.value === LotteryStatus.running) {
@@ -784,6 +765,7 @@ export function useViewModel() {
      * @description: 清理资源，避免内存溢出
      */
     function cleanup() {
+        clearTimeout(autoStopTimer)
         // 停止所有Tween动画
         TWEEN.removeAll()
 

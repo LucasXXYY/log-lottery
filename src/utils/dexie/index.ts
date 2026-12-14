@@ -46,6 +46,10 @@ class IndexDb {
         this.dbStore[tableName].add(data)
     }
 
+    putData(tableName: string, data: DbData) {
+        return this.dbStore[tableName].put(data)
+    }
+
     // 更新单条数据
     updateData(tableName: string, data: Partial<DbData>) {
         this.dbStore[tableName].update(data.id, data)

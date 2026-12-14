@@ -19,7 +19,7 @@ export function initTableData({ allPersonList, rowCount }: { allPersonList: IPer
         tableData = Array.from({ length: totalCount }, () => JSON.parse(JSON.stringify(allPersonList))).flat()
     }
     else {
-        tableData = allPersonList.slice(0, totalCount)
+        tableData = allPersonList.slice(0, totalCount).map(person => ({ ...person }))
     }
     tableData = filterData(tableData.slice(0, totalCount), rowCount)
     return tableData

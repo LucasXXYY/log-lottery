@@ -4,6 +4,7 @@ import { defineStore } from 'pinia'
 import { v4 as uuidv4 } from 'uuid'
 import { computed, ref, toRaw } from 'vue'
 import { IndexDb } from '@/utils/dexie'
+import { prizeLabel } from '@/utils/prize'
 import { defaultPersonList } from './data'
 import { usePrizeConfig } from './prizeConfig'
 
@@ -80,23 +81,27 @@ export const usePersonConfig = defineStore('person', () => {
         if (personList.length <= 0) {
             return
         }
-        personList.forEach((person: IPersonConfig) => {
-            personConfig.value.allPersonList.map((item: IPersonConfig) => {
-                if (item.id === person.id && prize != null) {
-                    item.isWin = true
-                    // person.isWin = true
-                    item.prizeName.push(prize.name)
-                    // person.prizeName += prize.name
-                    item.prizeTime.push(dayjs(new Date()).format('YYYY-MM-DD HH:mm:ss'))
-                    // person.prizeTime = new Date().toString()
-                    item.prizeId.push(prize.id as string)
-                }
-                return item
-            })
-            personConfig.value.alreadyPersonList.push(person)
-            personDb.updateData('allPersonList', toRaw(person))
-            personDb.setData('alreadyPersonList', toRaw(person))
-        })
+        const state = personConfig.value
+        for (const person of personList) {
+            const winner = state.allPersonList.find(item => item.id === person.id) ?? person
+            if (prize) {
+                winner.isWin = true
+                winner.prizeItems ??= []
+                winner.prizeItems[winner.prizeName.length] = prizeLabel(prize.picture)
+                winner.prizeName.push(prize.name)
+                winner.prizeTime.push(dayjs().format('YYYY-MM-DD HH:mm:ss'))
+                winner.prizeId.push(String(prize.id))
+            }
+            const index = state.alreadyPersonList.findIndex(item => item.id === winner.id)
+            if (index < 0) {
+                state.alreadyPersonList.push(winner)
+            }
+            else {
+                state.alreadyPersonList[index] = winner
+            }
+            personDb.updateData('allPersonList', toRaw(winner))
+            personDb.putData('alreadyPersonList', toRaw(winner))
+        }
     }
     // 从已中奖移动到未中奖
     function moveAlreadyToNot(person: IPersonConfig) {
@@ -108,6 +113,7 @@ export const usePersonConfig = defineStore('person', () => {
             if (person.id === personConfig.value.allPersonList[i].id) {
                 personConfig.value.allPersonList[i].isWin = false
                 personConfig.value.allPersonList[i].prizeName = []
+                personConfig.value.allPersonList[i].prizeItems = []
                 personConfig.value.allPersonList[i].prizeTime = []
                 personConfig.value.allPersonList[i].prizeId = []
                 personDb.updateData('allPersonList', toRaw(personConfig.value.allPersonList[i]))
@@ -154,6 +160,7 @@ export const usePersonConfig = defineStore('person', () => {
         personConfig.value.allPersonList.forEach((item: IPersonConfig) => {
             item.isWin = false
             item.prizeName = []
+            item.prizeItems = []
             item.prizeTime = []
             item.prizeId = []
         })
