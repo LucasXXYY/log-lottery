@@ -6,15 +6,24 @@ import { v4 as uuidv4 } from 'uuid'
 import { computed, ref, toRaw } from 'vue'
 import { IndexDb } from '@/utils/dexie'
 import { prizeLabel } from '@/utils/prize'
-import { defaultPersonList, testParticipants } from './data'
+import { defaultPersonList } from './data'
 import { usePrizeConfig } from './prizeConfig'
 
-async function seedTestParticipants(transaction: Transaction) {
-    const roster = transaction.table<IPersonConfig>('allPersonList')
-    const winners = transaction.table<IPersonConfig>('alreadyPersonList')
-    if (await roster.count() || await winners.count())
-        return
-    await roster.bulkAdd(testParticipants.map(person => ({ ...person, uuid: uuidv4() })))
+async function removeSeededTestParticipants(transaction: Transaction) {
+    const testIds = [36, 37, 38, 39]
+    for (const tableName of ['allPersonList', 'alreadyPersonList']) {
+        const table = transaction.table<IPersonConfig>(tableName)
+        const people = await table.bulkGet(testIds)
+        const seededIds = people.flatMap((person) => {
+            if (!person || person.department !== '测试组' || person.createTime !== '2026-01-01T00:00:00.000Z')
+                return []
+            const number = person.id - 35
+            const publishedSeed = person.uid === `TEST-00${number}` && person.name === `测试用户 ${number}`
+            const localSeed = person.uid === `00${number}` && person.name === `用户 ${number}`
+            return publishedSeed || localSeed ? [person.id] : []
+        })
+        await table.bulkDelete(seededIds)
+    }
 }
 
 // 获取IPersonConfig的key组成数组
@@ -22,8 +31,7 @@ export const personListKey = Object.keys(defaultPersonList[0])
 export const usePersonConfig = defineStore('person', () => {
     const personDb = new IndexDb('person', ['allPersonList', 'alreadyPersonList'], 1, ['createTime'])
     const database: Dexie = personDb.dbStore
-    database.on('populate', seedTestParticipants)
-    database.version(2).stores({}).upgrade(seedTestParticipants)
+    database.version(3).stores({}).upgrade(removeSeededTestParticipants)
     // NOTE: state
     const personConfig = ref({
         allPersonList: [] as IPersonConfig[],

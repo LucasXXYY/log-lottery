@@ -2,23 +2,6 @@ import type { IImage, IPersonConfig, IPrizeConfig } from '@/types/storeType'
 
 const originUrl = 'https://to2026.xyz'
 type IPersonConfigWithoutUuid = Omit<IPersonConfig, 'uuid'>
-export const testParticipants: IPersonConfigWithoutUuid[] = [1, 2, 3, 4].map(number => ({
-    id: 35 + number,
-    uid: `TEST-00${number}`,
-    name: `测试用户 ${number}`,
-    department: '测试组',
-    identity: '',
-    avatar: '',
-    x: number + 2,
-    y: 3,
-    isWin: false,
-    createTime: '2026-01-01T00:00:00.000Z',
-    updateTime: '2026-01-01T00:00:00.000Z',
-    prizeName: [],
-    prizeTime: [],
-    prizeId: [],
-}))
-
 export const defaultPersonList = <IPersonConfigWithoutUuid[]>
     [
         { uid: 'U100156001', name: '朱厚熜', department: '皇室', identity: '万岁爷', avatar: 'https://img1.baidu.com/it/u=2165937980,813753762&fm=253&fmt=auto&app=138&f=JPEG?w=500&h=500', x: 1, y: 1, id: 0, isWin: false, createTime: 'Tue Jan 09 2024 23:20:07 GMT+0800 (China Standard Time)', updateTime: 'Tue Jan 09 2024 23:20:07 GMT+0800 (China Standard Time)', prizeName: [], prizeTime: [], prizeId: [] },
@@ -57,7 +40,6 @@ export const defaultPersonList = <IPersonConfigWithoutUuid[]>
         { uid: 'U100156034', name: '沈一石 ', department: '江湖', identity: '商人', avatar: 'https://img1.baidu.com/it/u=2165937980,813753762&fm=253&fmt=auto&app=138&f=JPEG?w=500&h=500', x: 17, y: 2, id: 33, isWin: false, createTime: 'Tue Jan 09 2024 23:20:07 GMT+0800 (China Standard Time)', updateTime: 'Tue Jan 09 2024 23:20:07 GMT+0800 (China Standard Time)', prizeName: [], prizeTime: [], prizeId: [] },
         { uid: 'U100156035', name: '井上十四郎', department: '江湖', identity: '倭寇', avatar: 'https://img1.baidu.com/it/u=2165937980,813753762&fm=253&fmt=auto&app=138&f=JPEG?w=500&h=500', x: 1, y: 3, id: 34, isWin: false, createTime: 'Tue Jan 09 2024 23:20:07 GMT+0800 (China Standard Time)', updateTime: 'Tue Jan 09 2024 23:20:07 GMT+0800 (China Standard Time)', prizeName: [], prizeTime: [], prizeId: [] },
         { uid: 'U100156036', name: '芸娘', department: '江湖', avatar: 'https://img1.baidu.com/it/u=2165937980,813753762&fm=253&fmt=auto&app=138&f=JPEG?w=500&h=500', x: 2, y: 3, id: 35, isWin: false, createTime: 'Tue Jan 09 2024 23:20:07 GMT+0800 (China Standard Time)', updateTime: 'Tue Jan 09 2024 23:20:07 GMT+0800 (China Standard Time)', prizeName: [], prizeTime: [], prizeId: [] },
-        ...testParticipants,
     ]
 
 export const defaultMusicList = [
@@ -123,7 +105,7 @@ const prizeImageBase = `${import.meta.env.BASE_URL}prizes/`
 const firstPrizeImage = { id: '0', name: '一等奖', url: `${prizeImageBase}first.png` }
 const secondPrizeImage = { id: '1', name: '二等奖', url: `${prizeImageBase}second.png` }
 const thirdPrizeImage = { id: '2', name: '三等奖', url: `${prizeImageBase}third.png` }
-const superPrizeImage = { id: '3', name: '超级奖', url: `${originUrl}/resource/image/image4.png` }
+const superPrizeImage = { id: '3', name: '超级大奖', url: `${prizeImageBase}super.png` }
 const grandPrizeImage = { id: '4', name: '特等奖', url: `${prizeImageBase}grand.png` }
 
 export const defaultImageList = [
@@ -140,7 +122,8 @@ export function refreshDefaultPrizeImage(image: IImage): IImage {
     if (!defaultImage || image.url !== `${originUrl}/resource/image/image${index + 1}.png` || image.url === defaultImage.url) {
         return image
     }
-    const name = image.name === '特别奖' ? defaultImage.name : image.name
+    const legacyName = index === 3 ? '超级奖' : index === 4 ? '特别奖' : undefined
+    const name = image.name === legacyName ? defaultImage.name : image.name
     return { ...image, name, url: defaultImage.url }
 }
 

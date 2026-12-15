@@ -1,143 +1,122 @@
-<script setup lang='ts'>
+<script setup lang="ts">
 import type { Separate } from '@/types/storeType'
 import { useVirtualList } from '@vueuse/core'
-import { computed, onMounted, ref, toRefs, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { SINGLE_TIME_MAX_PERSON_COUNT } from '@/constant/config'
 
-const props = defineProps({
-    totalNumber: {
-        type: Number,
-        default: 0,
-    },
-    separatedNumber: {
-        type: Array<Separate>,
-        default: [],
-    },
+const props = withDefaults(defineProps<{
+    totalNumber?: number
+    separatedNumber?: Separate[]
+}>(), {
+    totalNumber: 0,
+    separatedNumber: () => [],
 })
-const emits = defineEmits(['submitData'])
+const emit = defineEmits<{ submitData: [rounds: Separate[]] }>()
 const { t } = useI18n()
-const separatedNumberRef = ref()
-const { separatedNumber, totalNumber } = toRefs(props)
-const scaleList = ref<number[]>([])
+const dialog = ref<HTMLDialogElement>()
+const roundCounts = ref<(number | string)[]>([])
+const rowHeight = 48
+const { list, containerProps, wrapperProps } = useVirtualList(roundCounts, { itemHeight: rowHeight })
 
-const ITEMS_PER_ROW = 10
-const ROW_HEIGHT = 52
+const totalAssigned = computed(() => roundCounts.value.reduce<number>((sum, count) => sum + Number(count), 0))
+const canSave = computed(() => roundCounts.value.length > 0
+  && roundCounts.value.every(count => typeof count === 'number' && Number.isInteger(count) && count > 0)
+  && totalAssigned.value === props.totalNumber)
 
-// Group numbers into rows for virtual list
-const rows = computed(() => {
-    const result: number[][] = []
-    for (let i = 0; i < props.totalNumber; i += ITEMS_PER_ROW) {
-        const row: number[] = []
-        for (let j = i; j < Math.min(i + ITEMS_PER_ROW, props.totalNumber); j++) {
-            row.push(j + 1)
-        }
-        result.push(row)
-    }
-    return result
-})
-
-const { list, containerProps, wrapperProps } = useVirtualList(rows, {
-    itemHeight: ROW_HEIGHT,
-})
-
-function editScale(item: number) {
-    if (item === totalNumber.value) {
+function setRoundCount(event: Event) {
+    const input = event.target as HTMLInputElement
+    if (!input.validity.valid) {
+        input.value = String(roundCounts.value.length)
         return
     }
-    if (scaleList.value.includes(item)) {
-        const index = scaleList.value.indexOf(item)
-        scaleList.value.splice(index, 1)
-        separatedNumber.value.splice(index, 1)
-    }
-    else {
-        scaleList.value.push(item)
-        scaleList.value.sort((a, b) => a - b)
-    }
-}
-function clearData() {
-    emits('submitData', separatedNumber.value)
-    separatedNumberRef.value.close()
-}
-watch(scaleList, (val: number[]) => {
-    separatedNumber.value.length = 0
-    for (let i = 1; i < scaleList.value.length; i++) {
-        separatedNumber.value[i - 1] = {
-            id: i.toString(),
-            count: val[i] - val[i - 1],
-            isUsedCount: 0,
-        }
-    }
-}, { deep: true })
-
-watch(totalNumber, (val) => {
-    if (val <= 0) {
+    const rounds = input.valueAsNumber
+    if (rounds === roundCounts.value.length)
         return
-    }
-    separatedNumberRef.value.showModal()
-    // scaleList.value = [0, val]
-    scaleList.value = Array.from({ length: separatedNumber.value.length + 1 }).fill(totalNumber.value) as number[]
-    for (let i = separatedNumber.value.length - 1; i >= 0; i--) {
-        scaleList.value[i] = scaleList.value[i + 1] - separatedNumber.value[i].count
-    }
-    if (scaleList.value[0] !== 0) {
-        scaleList.value.unshift(0)
-    }
-})
-onMounted(() => {
-    // 阻止esc事件
-    document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape') {
-            e.preventDefault()
-        }
-    })
+
+    const base = Math.floor(props.totalNumber / rounds)
+    const remainder = props.totalNumber % rounds
+    roundCounts.value = Array.from({ length: rounds }, (_, index) => base + Number(index < remainder))
+}
+
+function save() {
+    if (!canSave.value)
+        return
+
+    emit('submitData', roundCounts.value.map((count, index) => ({
+        id: String(index + 1),
+        count: Number(count),
+        isUsedCount: 0,
+    })))
+    dialog.value?.close()
+}
+
+watch(() => props.totalNumber, (total) => {
+    if (!Number.isInteger(total) || total <= 0)
+        return
+
+    const savedCounts = props.separatedNumber.map(item => item.count)
+    roundCounts.value = savedCounts.length ? savedCounts : [total]
+    const remainder = total - totalAssigned.value
+    if (remainder > 0)
+        roundCounts.value.unshift(remainder)
+    dialog.value?.showModal()
 })
 </script>
 
 <template>
-  <dialog id="my_modal_1" ref="separatedNumberRef" class="z-50 overflow-hidden border-none modal">
-    <div class="overflow-hidden modal-box max-h-[70vh] flex flex-col">
-      <h3 class="pb-4 text-lg font-bold shrink-0">
-        {{ t('dialog.titleTip') }}
+  <dialog ref="dialog" class="modal" aria-labelledby="configure-rounds-title" @cancel.prevent>
+    <form class="modal-box flex max-h-[80vh] flex-col" @submit.prevent="save">
+      <h3 id="configure-rounds-title" class="text-lg font-bold">
+        {{ t('dialog.configureRounds') }}
       </h3>
-      <p class="pb-4 shrink-0">
-        {{ t('dialog.dialogSingleDrawLimit') }}
-      </p>
-      <!-- Virtual scrolling container -->
+      <div class="mt-4 grid shrink-0 grid-cols-2 gap-4">
+        <label class="grid gap-1 text-sm font-medium">
+          {{ t('dialog.roundCount') }}
+          <input
+            :value="roundCounts.length" class="input input-bordered w-full" type="number"
+            min="1" :max="totalNumber" step="1" required @change="setRoundCount"
+          >
+        </label>
+        <label class="grid gap-1 text-sm font-medium">
+          {{ t('dialog.totalWinners') }}
+          <input :value="totalNumber" class="input input-bordered w-full" type="number" readonly>
+        </label>
+      </div>
+      <div class="mt-4 grid shrink-0 grid-cols-2 gap-4 border-b border-base-300 py-2 text-sm font-medium" aria-hidden="true">
+        <span>{{ t('dialog.roundColumn') }}</span>
+        <span>{{ t('dialog.winnersInRound') }}</span>
+      </div>
       <div
-        v-bind="containerProps"
-        class="flex-1 min-h-0 px-3 overflow-y-auto"
-        style="max-height: calc(70vh - 180px);"
+        v-bind="containerProps" class="min-h-0 overflow-y-auto"
+        :style="{ height: `${Math.min(roundCounts.length, 6) * rowHeight}px` }"
       >
         <div v-bind="wrapperProps">
-          <div
-            v-for="{ data: row, index } in list"
-            :key="index"
-            class="grid grid-cols-10 gap-1 text-center pb-2"
-            :style="{ height: `${ROW_HEIGHT}px` }"
+          <label
+            v-for="{ index } in list" :key="index"
+            class="grid grid-cols-2 items-center gap-4 border-b border-base-300/60"
+            :style="{ height: `${rowHeight}px` }"
           >
-            <div
-              v-for="item in row"
-              :key="item"
-              class="flex flex-col items-center justify-start cursor-pointer rounded hover:bg-base-200 transition-colors pt-1"
-              :data-tip="t('tooltip.leftClick')"
-              @click.left="editScale(item)"
+            <span>{{ t('dialog.round', { number: index + 1 }) }}</span>
+            <input
+              v-model.number="roundCounts[index]" class="input input-bordered input-sm w-full" type="number"
+              min="1" :max="totalNumber" step="1" required
+              :aria-label="`${t('dialog.round', { number: index + 1 })} ${t('dialog.winnersInRound')}`"
             >
-              <span>{{ item }}</span>
-              <span :class="scaleList.includes(item) ? 'text-red-500 font-extrabold' : ''" class="leading-none">|</span>
-            </div>
-          </div>
+          </label>
         </div>
       </div>
+      <p class="mt-3 shrink-0 text-sm" :class="{ 'text-error': !canSave }" aria-live="polite">
+        {{ t('dialog.roundWinnersTotal', { assigned: totalAssigned, total: totalNumber }) }}
+      </p>
+      <p class="mt-1 shrink-0 text-xs opacity-70">
+        {{ t('dialog.dialogSingleDrawLimit', { max: SINGLE_TIME_MAX_PERSON_COUNT }) }}
+      </p>
       <div class="modal-action shrink-0">
-        <form method="dialog">
-          <!-- if there is a button in form, it will close the modal -->
-          <button class="btn" @click="clearData">
-            {{ t('button.close') }}
-          </button>
-        </form>
+        <button type="submit" class="btn btn-primary" :disabled="!canSave">
+          {{ t('button.confirm') }}
+        </button>
       </div>
-    </div>
+    </form>
   </dialog>
 </template>
-
-<style lang='scss' scoped></style>
