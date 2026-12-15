@@ -28,6 +28,8 @@
         left: 0px;
         right: 0;
         line-height: 2 !important;
+        color: white;
+        background-color: rgb(0 0 0 / 65%);
     }
 
     .card-detail {
@@ -45,8 +47,8 @@
         right: 0;
         bottom: 0;
         z-index: 1;
-        width: 140px !important;
-        height: 120px !important;
+        width: 100%;
+        height: 100%;
         object-fit: cover;
     }
 }
@@ -89,6 +91,8 @@
         left: 0px;
         right: 0;
         line-height: 2 !important;
+        color: white;
+        background-color: rgb(0 0 0 / 65%);
     }
 
     .card-detail {
@@ -107,8 +111,8 @@
         right: 0;
         bottom: 0;
         z-index: 1;
-        width: 280px !important;
-        height: 240px !important;
+        width: 100%;
+        height: 100%;
         object-fit: cover;
     }
 }

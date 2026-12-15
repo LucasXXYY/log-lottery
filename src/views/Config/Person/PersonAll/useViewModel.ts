@@ -1,7 +1,7 @@
 import type { Ref } from 'vue'
 import type { IPersonConfig } from '@/types/storeType'
 import { storeToRefs } from 'pinia'
-import { inject, ref, toRaw } from 'vue'
+import { inject, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useToast } from 'vue-toast-notification'
 import * as XLSX from 'xlsx'
@@ -13,9 +13,12 @@ import { winnerPrizes } from '@/utils/prize'
 import { tableColumns } from './columns'
 import ImportExcelWorker from './importExcel.worker?worker'
 
-type IBasePersonConfig = Pick<IPersonConfig, 'uid' | 'name' | 'department' | 'identity' | 'avatar'>
+export type PersonDraft = Pick<IPersonConfig, 'uid' | 'name' | 'department' | 'identity' | 'avatar' | 'avatarFile'>
 
-export function useViewModel({ exportInputFileRef }: { exportInputFileRef: Ref<HTMLInputElement> }) {
+export function useViewModel({ exportInputFileRef, personDrawer }: {
+    exportInputFileRef: Ref<HTMLInputElement>
+    personDrawer: Ref<{ showDrawer: () => void, closeDrawer: () => void } | undefined>
+}) {
     const { t } = useI18n()
     const baseUrl = import.meta.env.BASE_URL.replace('./', '/')
     const toast = useToast()
@@ -23,9 +26,10 @@ export function useViewModel({ exportInputFileRef }: { exportInputFileRef: Ref<H
     const loading = inject(loadingKey)
     const { personConfig, prizeConfig } = useStore()
     const { getAllPersonList: allPersonList, getAlreadyPersonList: alreadyPersonList } = storeToRefs(personConfig)
-    const tableColumnList = tableColumns({ handleDeletePerson: delPersonItem })
-    const addPersonModalVisible = ref(false)
-    const singlePersonData = ref<IBasePersonConfig>({
+    const tableColumnList = tableColumns({ handleDeletePerson: delPersonItem, handleEditAvatar: openPersonDrawer })
+    const editingPersonId = ref<IPersonConfig['id']>()
+    const saving = ref(false)
+    const singlePersonData = ref<PersonDraft>({
         uid: '',
         name: '',
         department: '',
@@ -104,6 +108,7 @@ export function useViewModel({ exportInputFileRef }: { exportInputFileRef: Ref<H
             delete data[i].id
             delete data[i].createTime
             delete data[i].updateTime
+            delete data[i].avatarFile
             data[i].prizeItems = winnerPrizes(data[i], prizeConfig.prizesById).join(',')
             delete data[i].prizeId
             // 修改字段名称
@@ -154,25 +159,52 @@ export function useViewModel({ exportInputFileRef }: { exportInputFileRef: Ref<H
     function delPersonItem(row: IPersonConfig) {
         personConfig.deletePerson(row)
     }
-    function addOnePerson(addOnePersonDrawerRef: any, event: any) {
-        event.preventDefault()
-        // 表单中的验证信息清除
+    function openPersonDrawer(person?: IPersonConfig) {
+        if (saving.value)
+            return
+        editingPersonId.value = person?.id
+        singlePersonData.value = {
+            uid: person?.uid ?? '',
+            name: person?.name ?? '',
+            department: person?.department ?? '',
+            identity: person?.identity ?? '',
+            avatar: person?.avatar ?? '',
+            avatarFile: person?.avatarFile,
+        }
+        personDrawer.value?.showDrawer()
+    }
 
-        const person = toRaw(singlePersonData.value)
-        const uid = participantUid(person.uid)
-        if (!uid || !person.name?.trim()) {
-            toast.error(t('error.incompleteRoster'))
+    async function savePerson() {
+        if (saving.value)
             return
+        saving.value = true
+        const draft = { ...singlePersonData.value, avatar: singlePersonData.value.avatar.trim() }
+        try {
+            if (editingPersonId.value === undefined) {
+                draft.uid = draft.uid.trim()
+                const uid = participantUid(draft.uid)
+                if (!uid || !draft.name.trim()) {
+                    toast.error(t('error.incompleteRoster'))
+                    return
+                }
+                if (allPersonList.value.some(person => participantUid(person.uid) === uid)) {
+                    toast.error(t('error.duplicatePersonUid'))
+                    return
+                }
+                await personConfig.addOnePerson(addOtherInfo([draft]))
+            }
+            else {
+                await personConfig.updateAvatar(editingPersonId.value, draft.avatar, draft.avatarFile)
+            }
+            personDrawer.value?.closeDrawer()
+            toast.success(t('error.success'))
         }
-        if (allPersonList.value.some(person => participantUid(person.uid) === uid)) {
-            toast.error(t('error.duplicatePersonUid'))
-            return
+        catch {
+            toast.error(t('error.fail'))
         }
-        const personData = addOtherInfo([{ ...person, uid: person.uid.trim() }])
-        personConfig.addOnePerson(personData)
-        // singlePersonData.value = {} as IBasePersonConfig
-        addOnePersonDrawerRef.closeDrawer()
-        singlePersonData.value = {} as IBasePersonConfig
+        finally {
+            saving.value = false
+        }
     }
     return {
         resetData,
@@ -182,8 +214,10 @@ export function useViewModel({ exportInputFileRef }: { exportInputFileRef: Ref<H
         alreadyPersonList,
         allPersonList,
         tableColumnList,
-        addOnePerson,
-        addPersonModalVisible,
+        openPersonDrawer,
+        savePerson,
+        editingPersonId,
+        saving,
         singlePersonData,
         downloadTemplate,
     }

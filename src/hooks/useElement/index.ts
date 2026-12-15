@@ -4,6 +4,7 @@ import { rgba } from '@/utils/color'
 interface IUseElementStyle {
     element: any
     person: IPersonConfig | undefined
+    avatarUrl?: string
     index: number
     patternList: number[]
     patternColor: string
@@ -53,23 +54,30 @@ export function useElementStyle(props: IUseElementStyle) {
     element.children[1].style.lineHeight = `${textSize * scale * 3}px`
     element.children[1].style.textShadow = `0 0 12px ${rgba(cardColor, 0.95)}`
     element.children[2].style.fontSize = `${textSize * scale * 0.5}px`
-    setCardPerson(element, person)
+    setCardPerson(element, person, props.avatarUrl)
     return element
 }
 
-export function setCardPerson(element: HTMLElement, person?: IPersonConfig) {
+export function setCardPerson(element: HTMLElement, person?: IPersonConfig, avatarUrl = person?.avatar ?? '') {
     const [number, name, detail, avatar] = Array.from(element.children)
     number.textContent = person?.uid ?? ''
     name.textContent = person?.name ?? ''
     detail.replaceChildren(person?.department ?? '', document.createElement('br'), person?.identity ?? '')
-    if (avatar instanceof HTMLImageElement) {
-        if (person?.avatar) {
-            avatar.src = person.avatar
-        }
-        else {
-            avatar.removeAttribute('src')
-        }
+    if (!(avatar instanceof HTMLImageElement) || (avatar.getAttribute('src') ?? '') === avatarUrl)
+        return
+
+    function showAvatar(visible: boolean) {
+        avatar.toggleAttribute('hidden', !visible)
+        number.toggleAttribute('hidden', visible)
+        detail.toggleAttribute('hidden', visible)
+        name.classList.toggle('card-avatar-name', visible)
     }
+    showAvatar(Boolean(avatarUrl))
+    avatar.onerror = () => showAvatar(false)
+    if (avatarUrl)
+        avatar.src = avatarUrl
+    else
+        avatar.removeAttribute('src')
 }
 
 interface CardRule {

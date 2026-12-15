@@ -94,7 +94,7 @@ export const usePersonConfig = defineStore('person', () => {
         personConfig.value = { allPersonList: people, alreadyPersonList: [] }
     }
 
-    function addOnePerson(person: IPersonConfig[]) {
+    async function addOnePerson(person: IPersonConfig[]) {
         if (person.length <= 0) {
             return
         }
@@ -102,10 +102,19 @@ export const usePersonConfig = defineStore('person', () => {
             console.warn('只支持添加单个用户')
             return
         }
-        person.forEach((item: IPersonConfig) => {
-            personConfig.value.allPersonList.push(item)
-            personDb.setData('allPersonList', item)
-        })
+        const [item] = person
+        await personDb.setData('allPersonList', item)
+        personConfig.value.allPersonList.push(item)
+    }
+    async function updateAvatar(id: IPersonConfig['id'], avatar: string, avatarFile?: Blob) {
+        const changes = { avatar, avatarFile, updateTime: dayjs().format('YYYY-MM-DD HH:mm:ss') }
+        const updated = await personDb.updateData('allPersonList', { id, ...changes })
+        if (!updated)
+            throw new Error('Participant no longer exists')
+
+        const person = personConfig.value.allPersonList.find(item => item.id === id)
+        if (person)
+            Object.assign(person, changes)
     }
     // 添加已中奖人员
     function addAlreadyPersonList(personList: IPersonConfig[], prize: IPrizeConfig | null) {
@@ -131,7 +140,8 @@ export const usePersonConfig = defineStore('person', () => {
                 state.alreadyPersonList[index] = winner
             }
             personDb.updateData('allPersonList', toRaw(winner))
-            personDb.putData('alreadyPersonList', toRaw(winner))
+            const { avatarFile: _avatarFile, ...history } = toRaw(winner)
+            personDb.putData('alreadyPersonList', history)
         }
     }
     // 从已中奖移动到未中奖
@@ -230,6 +240,7 @@ export const usePersonConfig = defineStore('person', () => {
         addNotPersonList,
         addOnePerson,
         replacePersonList,
+        updateAvatar,
         addAlreadyPersonList,
         moveAlreadyToNot,
         deletePerson,

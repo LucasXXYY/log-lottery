@@ -43,7 +43,7 @@ class IndexDb {
             data.id = uuidv4()
         }
 
-        this.dbStore[tableName].add(data)
+        return this.dbStore[tableName].add(data)
     }
 
     putData(tableName: string, data: DbData) {
@@ -52,7 +52,7 @@ class IndexDb {
 
     // 更新单条数据
     updateData(tableName: string, data: Partial<DbData>) {
-        this.dbStore[tableName].update(data.id, data)
+        return this.dbStore[tableName].update(data.id, data)
     }
 
     /**

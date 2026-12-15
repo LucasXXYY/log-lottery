@@ -6,25 +6,29 @@ import DaiysuiTable from '@/components/DaiysuiTable/index.vue'
 import CustomDialog from '@/components/Dialog/index.vue'
 import CustomDrawer from '@/components/Drawer/index.vue'
 import PageHeader from '@/components/PageHeader/index.vue'
+import PersonAvatar from '@/components/PersonAvatar.vue'
 import SinglePersonContent from './components/SinglePerson.vue'
 import { useViewModel } from './useViewModel'
 
 const resetDataDialogRef = ref()
 const delAllDataDialogRef = ref()
 const exportInputFileRef = ref()
-const addOnePersonDrawerRef = ref()
+const personDrawer = ref<InstanceType<typeof CustomDrawer>>()
 const {
     resetData,
     deleteAll,
     handleFileChange,
     exportData,
-    addOnePerson,
+    openPersonDrawer,
+    savePerson,
+    editingPersonId,
+    saving,
     singlePersonData,
     alreadyPersonList,
     allPersonList,
     tableColumnList,
     downloadTemplate,
-} = useViewModel({ exportInputFileRef })
+} = useViewModel({ exportInputFileRef, personDrawer })
 const { t } = useI18n()
 const limitType = '.xlsx,.xls'
 </script>
@@ -42,12 +46,14 @@ const limitType = '.xlsx,.xls'
     :desc="t('dialog.dialogDelAllPerson')"
     :submit-func="deleteAll"
   />
-  <CustomDrawer ref="addOnePersonDrawerRef">
+  <CustomDrawer ref="personDrawer">
     <template #content>
       <SinglePersonContent
         v-model:single-person-data="singlePersonData"
-        :add-one-person-drawer-ref="addOnePersonDrawerRef"
-        :add-one-person="addOnePerson"
+        :editing-avatar="editingPersonId !== undefined"
+        :saving="saving"
+        @save="savePerson"
+        @cancel="personDrawer?.closeDrawer()"
       />
     </template>
   </CustomDrawer>
@@ -86,7 +92,7 @@ const limitType = '.xlsx,.xls'
           <button class="btn btn-accent btn-sm" @click="exportData">
             {{ t('button.exportResult') }}
           </button>
-          <button class="btn btn-neutral btn-sm" @click="addOnePersonDrawerRef.showDrawer()">
+          <button class="btn btn-neutral btn-sm" @click="openPersonDrawer()">
             {{ t('button.add') }}
           </button>
           <div>
@@ -99,7 +105,11 @@ const limitType = '.xlsx,.xls'
       </template>
     </PageHeader>
 
-    <DaiysuiTable :table-columns="tableColumnList" :data="allPersonList" />
+    <DaiysuiTable :table-columns="tableColumnList" :data="allPersonList">
+      <template #cell-avatar="{ row }">
+        <PersonAvatar :avatar="row.avatar" :file="row.avatarFile" />
+      </template>
+    </DaiysuiTable>
   </div>
 </template>
 

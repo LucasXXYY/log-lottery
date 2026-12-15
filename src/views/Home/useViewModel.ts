@@ -70,6 +70,22 @@ export function useViewModel() {
     const cardPeople = computed(() => currentPrize.value.participantIds === undefined
         ? allPersonList.value
         : personPool.value)
+    const avatarUrls = new Map<Blob, string>()
+
+    function getAvatarUrl(person?: IPersonConfig) {
+        if (!isShowAvatar.value || !person)
+            return ''
+        const file = person.avatarFile
+        if (!file)
+            return person.avatar ?? ''
+
+        let url = avatarUrls.get(file)
+        if (!url) {
+            url = URL.createObjectURL(file)
+            avatarUrls.set(file, url)
+        }
+        return url
+    }
 
     function cardPerson(index: number) {
         const people = cardPeople.value
@@ -78,7 +94,8 @@ export function useViewModel() {
 
     watch(cardPeople, () => {
         objects.value.forEach((object, index) => {
-            setCardPerson(object.element, cardPerson(index))
+            const person = cardPerson(index)
+            setCardPerson(object.element, person, getAvatarUrl(person))
         })
     })
     let autoStopTimer: ReturnType<typeof setTimeout> | undefined
@@ -126,39 +143,29 @@ export function useViewModel() {
 
             const number = document.createElement('div')
             number.className = 'card-id'
-            if (isShowAvatar.value)
-                number.style.display = 'none'
             element.appendChild(number)
 
             const symbol = document.createElement('div')
             symbol.className = 'card-name'
-            if (isShowAvatar.value)
-                symbol.className = 'card-name card-avatar-name'
             element.appendChild(symbol)
 
             const detail = document.createElement('div')
             detail.className = 'card-detail'
-            if (isShowAvatar.value)
-                detail.style.display = 'none'
             element.appendChild(detail)
 
             if (isShowAvatar.value) {
                 const avatar = document.createElement('img')
                 avatar.className = 'card-avatar'
-                avatar.alt = 'avatar'
-                avatar.style.width = '140px'
-                avatar.style.height = '140px'
+                avatar.alt = ''
+                avatar.hidden = true
                 element.appendChild(avatar)
             }
-            else {
-                const avatarEmpty = document.createElement('div')
-                avatarEmpty.style.display = 'none'
-                element.appendChild(avatarEmpty)
-            }
 
+            const person = cardPerson(i)
             element = useElementStyle({
                 element,
-                person: cardPerson(i),
+                person,
+                avatarUrl: getAvatarUrl(person),
                 index: i,
                 patternList: patternList.value,
                 patternColor: patternColor.value,
@@ -565,6 +572,7 @@ export function useViewModel() {
                     item.element = useElementStyle({
                         element: item.element,
                         person,
+                        avatarUrl: getAvatarUrl(person),
                         index: cardIndex,
                         patternList: patternList.value,
                         patternColor: patternColor.value,
@@ -680,11 +688,13 @@ export function useViewModel() {
         controls.value.reset()
         for (const index of luckyCardList.value) {
             const object = objects.value[index]
+            const person = cardPerson(index)
             object.position.copy(targets.sphere[index].position)
             object.rotation.copy(targets.sphere[index].rotation)
             useElementStyle({
                 element: object.element,
-                person: cardPerson(index),
+                person,
+                avatarUrl: getAvatarUrl(person),
                 index,
                 patternList: patternList.value,
                 patternColor: patternColor.value,
@@ -717,9 +727,11 @@ export function useViewModel() {
                 if (luckyCardList.value.includes(index)) {
                     continue
                 }
+                const person = people[Math.floor(Math.random() * people.length)]
                 useElementStyle({
                     element: objects.value[index].element,
-                    person: people[Math.floor(Math.random() * people.length)],
+                    person,
+                    avatarUrl: getAvatarUrl(person),
                     index,
                     patternList: patternList.value,
                     patternColor: patternColor.value,
@@ -876,6 +888,9 @@ export function useViewModel() {
     onUnmounted(() => {
         nextTick(() => {
             cleanup()
+            for (const url of avatarUrls.values())
+                URL.revokeObjectURL(url)
+            avatarUrls.clear()
         })
         clearInterval(intervalTimer.value)
         intervalTimer.value = null

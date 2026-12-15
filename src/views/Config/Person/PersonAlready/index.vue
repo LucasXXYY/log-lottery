@@ -2,6 +2,7 @@
 import { useI18n } from 'vue-i18n'
 import DaiysuiTable from '@/components/DaiysuiTable/index.vue'
 import PageHeader from '@/components/PageHeader/index.vue'
+import PersonAvatar from '@/components/PersonAvatar.vue'
 import { useViewModel } from './useViewModel'
 
 const { t } = useI18n()
@@ -34,9 +35,11 @@ const { alreadyPersonList, alreadyPersonDetail, isDetail, tableColumnsList, tabl
       </template>
     </PageHeader>
 
-    <DaiysuiTable v-if="!isDetail" :table-columns="tableColumnsList" :data="alreadyPersonList" />
-
-    <DaiysuiTable v-if="isDetail" :table-columns="tableColumnsDetail" :data="alreadyPersonDetail" />
+    <DaiysuiTable :table-columns="isDetail ? tableColumnsDetail : tableColumnsList" :data="isDetail ? alreadyPersonDetail : alreadyPersonList">
+      <template #cell-avatar="{ row }">
+        <PersonAvatar :avatar="row.avatar" :file="row.avatarFile" />
+      </template>
+    </DaiysuiTable>
   </div>
 </template>
 
