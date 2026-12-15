@@ -1,6 +1,6 @@
 import type { IPrizeConfig } from '@/types/storeType'
 import { defineStore } from 'pinia'
-import { defaultCurrentPrize, defaultPrizeList } from './data'
+import { defaultCurrentPrize, defaultPrizeList, refreshDefaultPrizeImage } from './data'
 
 function initialPrizes() {
     const prizeList = structuredClone(defaultPrizeList)
@@ -50,7 +50,20 @@ export const usePrizeConfig = defineStore('prize', {
 
     },
     actions: {
-    // 设置奖项
+        refreshDefaultImages() {
+            const { currentPrize, prizeList, temporaryPrizes } = this.prizeConfig
+            for (const prize of [...prizeList, ...temporaryPrizes, currentPrize]) {
+                const picture = refreshDefaultPrizeImage(prize.picture)
+                if (picture === prize.picture)
+                    continue
+                prize.picture = picture
+                if (prize.id === '005' && prize.name === '特别奖' && prize.desc === '特别奖') {
+                    prize.name = '特等奖'
+                    prize.desc = '特等奖'
+                }
+            }
+        },
+        // 设置奖项
         setPrizeConfig(prizeList: IPrizeConfig[]) {
             this.prizeConfig.prizeList = prizeList
         },

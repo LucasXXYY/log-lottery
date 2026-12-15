@@ -70,3 +70,24 @@ it('migrates a saved single draw and rebinds the active prize after reload', () 
     restored.deleteTemporaryPrize('legacy')
     expect(restored.getCurrentPrize.id).toBe('next')
 })
+
+it('updates only saved default prize images and keeps draw progress', () => {
+    const store = usePrizeConfig(createPinia())
+    const [third, second, first, , grand] = store.getPrizeConfig
+    third.picture.url = 'https://to2026.xyz/resource/image/image3.png'
+    third.isUsedCount = 2
+    second.picture.url = 'Storage'
+    first.picture.url = 'https://example.com/custom.png'
+    grand.name = '特别奖'
+    grand.desc = '特别奖'
+    grand.picture = { id: '4', name: '特别奖', url: 'https://to2026.xyz/resource/image/image5.png' }
+
+    store.refreshDefaultImages()
+
+    expect(third.picture.url).toMatch(/\/prizes\/third\.png$/)
+    expect(third.isUsedCount).toBe(2)
+    expect(second.picture.url).toBe('Storage')
+    expect(first.picture.url).toBe('https://example.com/custom.png')
+    expect(grand.name).toBe('特等奖')
+    expect(grand.picture.url).toMatch(/\/prizes\/grand\.png$/)
+})

@@ -1,8 +1,24 @@
-import type { IPersonConfig, IPrizeConfig } from '@/types/storeType'
-import { id } from 'zod/v4/locales'
+import type { IImage, IPersonConfig, IPrizeConfig } from '@/types/storeType'
 
 const originUrl = 'https://to2026.xyz'
 type IPersonConfigWithoutUuid = Omit<IPersonConfig, 'uuid'>
+export const testParticipants: IPersonConfigWithoutUuid[] = [1, 2, 3, 4].map(number => ({
+    id: 35 + number,
+    uid: `TEST-00${number}`,
+    name: `测试用户 ${number}`,
+    department: '测试组',
+    identity: '',
+    avatar: '',
+    x: number + 2,
+    y: 3,
+    isWin: false,
+    createTime: '2026-01-01T00:00:00.000Z',
+    updateTime: '2026-01-01T00:00:00.000Z',
+    prizeName: [],
+    prizeTime: [],
+    prizeId: [],
+}))
+
 export const defaultPersonList = <IPersonConfigWithoutUuid[]>
     [
         { uid: 'U100156001', name: '朱厚熜', department: '皇室', identity: '万岁爷', avatar: 'https://img1.baidu.com/it/u=2165937980,813753762&fm=253&fmt=auto&app=138&f=JPEG?w=500&h=500', x: 1, y: 1, id: 0, isWin: false, createTime: 'Tue Jan 09 2024 23:20:07 GMT+0800 (China Standard Time)', updateTime: 'Tue Jan 09 2024 23:20:07 GMT+0800 (China Standard Time)', prizeName: [], prizeTime: [], prizeId: [] },
@@ -41,6 +57,7 @@ export const defaultPersonList = <IPersonConfigWithoutUuid[]>
         { uid: 'U100156034', name: '沈一石 ', department: '江湖', identity: '商人', avatar: 'https://img1.baidu.com/it/u=2165937980,813753762&fm=253&fmt=auto&app=138&f=JPEG?w=500&h=500', x: 17, y: 2, id: 33, isWin: false, createTime: 'Tue Jan 09 2024 23:20:07 GMT+0800 (China Standard Time)', updateTime: 'Tue Jan 09 2024 23:20:07 GMT+0800 (China Standard Time)', prizeName: [], prizeTime: [], prizeId: [] },
         { uid: 'U100156035', name: '井上十四郎', department: '江湖', identity: '倭寇', avatar: 'https://img1.baidu.com/it/u=2165937980,813753762&fm=253&fmt=auto&app=138&f=JPEG?w=500&h=500', x: 1, y: 3, id: 34, isWin: false, createTime: 'Tue Jan 09 2024 23:20:07 GMT+0800 (China Standard Time)', updateTime: 'Tue Jan 09 2024 23:20:07 GMT+0800 (China Standard Time)', prizeName: [], prizeTime: [], prizeId: [] },
         { uid: 'U100156036', name: '芸娘', department: '江湖', avatar: 'https://img1.baidu.com/it/u=2165937980,813753762&fm=253&fmt=auto&app=138&f=JPEG?w=500&h=500', x: 2, y: 3, id: 35, isWin: false, createTime: 'Tue Jan 09 2024 23:20:07 GMT+0800 (China Standard Time)', updateTime: 'Tue Jan 09 2024 23:20:07 GMT+0800 (China Standard Time)', prizeName: [], prizeTime: [], prizeId: [] },
+        ...testParticipants,
     ]
 
 export const defaultMusicList = [
@@ -102,6 +119,31 @@ export const defaultMusicList = [
 
 ]
 
+const prizeImageBase = `${import.meta.env.BASE_URL}prizes/`
+const firstPrizeImage = { id: '0', name: '一等奖', url: `${prizeImageBase}first.png` }
+const secondPrizeImage = { id: '1', name: '二等奖', url: `${prizeImageBase}second.png` }
+const thirdPrizeImage = { id: '2', name: '三等奖', url: `${prizeImageBase}third.png` }
+const superPrizeImage = { id: '3', name: '超级奖', url: `${originUrl}/resource/image/image4.png` }
+const grandPrizeImage = { id: '4', name: '特等奖', url: `${prizeImageBase}grand.png` }
+
+export const defaultImageList = [
+    firstPrizeImage,
+    secondPrizeImage,
+    thirdPrizeImage,
+    superPrizeImage,
+    grandPrizeImage,
+]
+
+export function refreshDefaultPrizeImage(image: IImage): IImage {
+    const index = defaultImageList.findIndex(item => item.id === image.id)
+    const defaultImage = defaultImageList[index]
+    if (!defaultImage || image.url !== `${originUrl}/resource/image/image${index + 1}.png` || image.url === defaultImage.url) {
+        return image
+    }
+    const name = image.name === '特别奖' ? defaultImage.name : image.name
+    return { ...image, name, url: defaultImage.url }
+}
+
 export const defaultPrizeList = <IPrizeConfig[]>[
     {
         id: '001',
@@ -110,11 +152,7 @@ export const defaultPrizeList = <IPrizeConfig[]>[
         isAll: false,
         count: 3,
         isUsedCount: 0,
-        picture: {
-            id: '2',
-            name: '三等奖',
-            url: `${originUrl}/resource/image/image3.png`,
-        },
+        picture: { ...thirdPrizeImage },
         separateCount: {
             enable: true,
             countList: [],
@@ -131,11 +169,7 @@ export const defaultPrizeList = <IPrizeConfig[]>[
         isAll: false,
         count: 2,
         isUsedCount: 0,
-        picture: {
-            id: '1',
-            name: '二等奖',
-            url: `${originUrl}/resource/image/image2.png`,
-        },
+        picture: { ...secondPrizeImage },
         separateCount: {
             enable: false,
             countList: [],
@@ -152,11 +186,7 @@ export const defaultPrizeList = <IPrizeConfig[]>[
         isAll: false,
         count: 1,
         isUsedCount: 0,
-        picture: {
-            id: '0',
-            name: '一等奖',
-            url: `${originUrl}/resource/image/image1.png`,
-        },
+        picture: { ...firstPrizeImage },
         separateCount: {
             enable: false,
             countList: [],
@@ -173,11 +203,7 @@ export const defaultPrizeList = <IPrizeConfig[]>[
         isAll: false,
         count: 1,
         isUsedCount: 0,
-        picture: {
-            id: '3',
-            name: '超级奖',
-            url: `${originUrl}/resource/image/image4.png`,
-        },
+        picture: { ...superPrizeImage },
         separateCount: {
             enable: false,
             countList: [],
@@ -189,21 +215,17 @@ export const defaultPrizeList = <IPrizeConfig[]>[
     },
     {
         id: '005',
-        name: '特别奖',
+        name: '特等奖',
         sort: 5,
         isAll: false,
         count: 1,
         isUsedCount: 0,
-        picture: {
-            id: '4',
-            name: '特别奖',
-            url: `${originUrl}/resource/image/image5.png`,
-        },
+        picture: { ...grandPrizeImage },
         separateCount: {
             enable: false,
             countList: [],
         },
-        desc: '特别奖',
+        desc: '特等奖',
         isShow: true,
         isUsed: false,
         frequency: 1,
@@ -216,11 +238,7 @@ export const defaultCurrentPrize = <IPrizeConfig>{
     isAll: false,
     count: 12,
     isUsedCount: 0,
-    picture: {
-        id: '2',
-        name: '三等奖',
-        url: `${originUrl}/resource/image/image3.png`,
-    },
+    picture: { ...thirdPrizeImage },
     separateCount: {
         enable: true,
         countList: [],
@@ -254,33 +272,6 @@ export const defaultTemporaryPrize = <IPrizeConfig>{
     frequency: 1,
 }
 
-export const defaultImageList = [
-    {
-        id: '0',
-        name: '一等奖',
-        url: `${originUrl}/resource/image/image1.png`,
-    },
-    {
-        id: '1',
-        name: '二等奖',
-        url: `${originUrl}/resource/image/image2.png`,
-    },
-    {
-        id: '2',
-        name: '三等奖',
-        url: `${originUrl}/resource/image/image3.png`,
-    },
-    {
-        id: '3',
-        name: '超级奖',
-        url: `${originUrl}/resource/image/image4.png`,
-    },
-    {
-        id: '4',
-        name: '特别奖',
-        url: `${originUrl}/resource/image/image5.png`,
-    },
-]
 export const defaultPatternList = [21, 38, 55, 54, 53, 70, 87, 88, 89, 23, 40, 57, 74, 91, 92, 76, 59, 42, 25, 24, 27, 28, 29, 46, 63, 62, 61, 78, 95, 96, 97, 20, 19, 31, 48, 66, 67, 84, 101, 100, 32, 33, 93, 65, 82, 99]
 
 export const defaultServerHostList = [

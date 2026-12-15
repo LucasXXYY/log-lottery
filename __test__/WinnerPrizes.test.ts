@@ -8,6 +8,8 @@ import { useViewModel } from '@/views/Config/Person/PersonAlready/useViewModel'
 vi.mock('@/locales/i18n', () => ({ default: { global: { t: (key: string) => key } } }))
 vi.mock('@/utils/dexie', () => ({
     IndexDb: class {
+        dbStore = { on: vi.fn(), version: () => ({ stores: () => ({ upgrade: vi.fn() }) }) }
+
         getDataSortedByDateTime = async () => []
         getAllData = async () => []
         updateData = vi.fn()

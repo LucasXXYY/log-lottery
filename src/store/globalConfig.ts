@@ -1,7 +1,15 @@
 import type { IImage, IMusic } from '@/types/storeType'
 import { defineStore } from 'pinia'
 import i18n, { browserLanguage } from '@/locales/i18n'
-import { defaultImageList, defaultMusicList, defaultPatternList } from './data'
+import { dataEn, dataZhCn } from '@/locales/modules/data'
+import { defaultImageList, defaultMusicList, defaultPatternList, refreshDefaultPrizeImage } from './data'
+
+const defaultTitles = new Set([
+    dataEn.defaultTitle,
+    dataZhCn.defaultTitle,
+    'The Prelude to the Six Ministries of the Ming Dynasty Cabinet',
+    '大明内阁六部御前奏对',
+])
 // import { IPrizeConfig } from '@/types/storeType';
 export const useGlobalConfig = defineStore('global', {
     state() {
@@ -46,7 +54,8 @@ export const useGlobalConfig = defineStore('global', {
         },
         // 获取标题
         getTopTitle(state) {
-            return state.globalConfig.topTitle
+            const title = state.globalConfig.topTitle
+            return defaultTitles.has(title) ? i18n.global.t('data.defaultTitle') : title
         },
         // 获取行数
         getRowCount(state) {
@@ -137,6 +146,9 @@ export const useGlobalConfig = defineStore('global', {
         },
     },
     actions: {
+        refreshDefaultImages() {
+            this.globalConfig.imageList = this.globalConfig.imageList.map(refreshDefaultPrizeImage)
+        },
         // 设置全局配置
         setGlobalConfig(data: any) {
             this.globalConfig = data

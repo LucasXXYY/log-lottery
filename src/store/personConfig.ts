@@ -1,3 +1,4 @@
+import type { Dexie, Transaction } from 'dexie'
 import type { IPersonConfig, IPrizeConfig } from '@/types/storeType'
 import dayjs from 'dayjs'
 import { defineStore } from 'pinia'
@@ -5,13 +6,24 @@ import { v4 as uuidv4 } from 'uuid'
 import { computed, ref, toRaw } from 'vue'
 import { IndexDb } from '@/utils/dexie'
 import { prizeLabel } from '@/utils/prize'
-import { defaultPersonList } from './data'
+import { defaultPersonList, testParticipants } from './data'
 import { usePrizeConfig } from './prizeConfig'
+
+async function seedTestParticipants(transaction: Transaction) {
+    const roster = transaction.table<IPersonConfig>('allPersonList')
+    const winners = transaction.table<IPersonConfig>('alreadyPersonList')
+    if (await roster.count() || await winners.count())
+        return
+    await roster.bulkAdd(testParticipants.map(person => ({ ...person, uuid: uuidv4() })))
+}
 
 // 获取IPersonConfig的key组成数组
 export const personListKey = Object.keys(defaultPersonList[0])
 export const usePersonConfig = defineStore('person', () => {
     const personDb = new IndexDb('person', ['allPersonList', 'alreadyPersonList'], 1, ['createTime'])
+    const database: Dexie = personDb.dbStore
+    database.on('populate', seedTestParticipants)
+    database.version(2).stores({}).upgrade(seedTestParticipants)
     // NOTE: state
     const personConfig = ref({
         allPersonList: [] as IPersonConfig[],

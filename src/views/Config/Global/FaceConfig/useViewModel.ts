@@ -1,5 +1,5 @@
 import { storeToRefs } from 'pinia'
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { z as zod } from 'zod'
 import i18n, { languageList } from '@/locales/i18n'
 import useStore from '@/store'
@@ -38,7 +38,10 @@ export function useViewModel() {
 
     const isRowCountChange = ref(0) // 0未改变，1改变,2加载中
     const themeValue = ref(localTheme.value.name)
-    const topTitleValue = ref(structuredClone(topTitle.value))
+    const topTitleValue = computed({
+        get: () => topTitle.value,
+        set: value => globalConfig.setTopTitle(value),
+    })
     const cardColorValue = ref(structuredClone(cardColor.value))
     const luckyCardColorValue = ref(structuredClone(luckyCardColor.value))
     const textColorValue = ref(structuredClone(textColor.value))
@@ -146,9 +149,6 @@ export function useViewModel() {
         })
     })
 
-    watch(topTitleValue, (val) => {
-        globalConfig.setTopTitle(val)
-    })
     watch(themeValue, (val: any) => {
         globalConfig.setTheme({ name: val })
         themeChange(val)
