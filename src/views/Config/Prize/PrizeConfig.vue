@@ -15,7 +15,7 @@ const prizeStore = usePrizeStore()
 </script>
 
 <template>
-  <div>
+  <div class="min-w-0 pe-[4.5rem]">
     <PageHeader :title="t('viewTitle.prizeManagement')">
       <template #buttons>
         <div class="flex w-full gap-3">
@@ -50,7 +50,7 @@ const prizeStore = usePrizeStore()
       class="m-0 overflow-x-auto p-0"
     >
       <div
-        v-for="item in prizeList" :key="item.id" class="grid min-w-[44rem] grid-cols-[auto_minmax(8rem,1fr)_minmax(7rem,9rem)_minmax(13rem,2fr)_auto_auto_auto] items-center gap-4 px-2 py-5"
+        v-for="item in prizeList" :key="item.id" class="grid min-w-[50rem] grid-cols-[auto_minmax(7.5rem,1fr)_minmax(6rem,8rem)_minmax(12rem,1.6fr)_auto_auto_minmax(4.5rem,auto)] items-center gap-4 px-4 py-5"
         :class="currentPrize.id === item.id ? 'border border-dotted rounded-xl' : null"
       >
         <label class="flex items-center justify-center max-w-xs px-2 handle form-control">
@@ -128,14 +128,13 @@ const prizeStore = usePrizeStore()
             @change="item.isAll = !item.isAll"
           >
         </label>
-        <label class="w-full max-w-xs form-control">
-          <div class="label">
-            <span class="label-text">{{ t('table.operation') }}</span>
-          </div>
-          <div class="flex gap-2">
-            <button class="btn btn-error btn-xs" @click="delItem(item)">{{ t('button.delete') }}</button>
-          </div>
-        </label>
+        <button
+          type="button" class="btn btn-error btn-sm min-h-9 min-w-16 justify-self-end"
+          :aria-label="`${t('button.delete')} · ${item.name}`"
+          @click="delItem(item)"
+        >
+          {{ t('button.delete') }}
+        </button>
       </div>
     </VueDraggable>
     <EditSeparateDialog
