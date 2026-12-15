@@ -65,7 +65,13 @@ export const usePrizeConfig = defineStore('prize', {
         },
         // 设置奖项
         setPrizeConfig(prizeList: IPrizeConfig[]) {
-            this.prizeConfig.prizeList = prizeList
+            const state = this.prizeConfig
+            const currentId = state.currentPrize.id
+            const wasOfficial = state.prizeList.some(item => item.id === currentId)
+            state.prizeList = prizeList
+            if (wasOfficial && !prizeList.some(item => item.id === currentId)) {
+                this.resumePrize()
+            }
         },
         // 添加奖项
         addPrizeConfig(prizeConfigItem: IPrizeConfig) {
