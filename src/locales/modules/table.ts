@@ -76,7 +76,7 @@ export const tableZhCn = {
     fullParticipation: '可重复',
     numberParticipants: '抽奖人数',
     isDone: '已抽取',
-    image: '图片',
+    image: '奖品图片',
     prizeRounds: '抽奖轮数和中奖次数',
     prizeRoundCount: '共 {num} 轮',
     time: '时间',
