@@ -83,6 +83,17 @@ export const usePersonConfig = defineStore('person', () => {
         personDb.setAllData('allPersonList', personList)
     }
     // 添加数据
+    async function replacePersonList(people: IPersonConfig[]) {
+        const roster = database.table<IPersonConfig>('allPersonList')
+        const winners = database.table<IPersonConfig>('alreadyPersonList')
+        await database.transaction('rw', roster, winners, async () => {
+            await roster.clear()
+            await winners.clear()
+            await roster.bulkAdd(people)
+        })
+        personConfig.value = { allPersonList: people, alreadyPersonList: [] }
+    }
+
     function addOnePerson(person: IPersonConfig[]) {
         if (person.length <= 0) {
             return
@@ -218,6 +229,7 @@ export const usePersonConfig = defineStore('person', () => {
         getNotPersonList,
         addNotPersonList,
         addOnePerson,
+        replacePersonList,
         addAlreadyPersonList,
         moveAlreadyToNot,
         deletePerson,

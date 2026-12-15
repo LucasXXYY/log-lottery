@@ -16,7 +16,7 @@ import { setCardPerson, useElementPosition, useElementStyle } from '@/hooks/useE
 import i18n from '@/locales/i18n'
 import useStore from '@/store'
 import { rgba } from '@/utils/color'
-import { eligibleParticipants, nextDrawCount } from './participants'
+import { confirmedPrizeCount, eligibleParticipants, nextDrawCount } from './participants'
 import { LotteryStatus } from './type'
 import { confettiFire, createSphereVertices, createTableVertices, getRandomElements, initTableData } from './utils'
 
@@ -481,6 +481,11 @@ export function useViewModel() {
                 duration: 10000,
             })
 
+            return
+        }
+        const prize = currentPrize.value
+        if (confirmedPrizeCount(allPersonList.value, prize.id) > prize.isUsedCount) {
+            toast.warning(i18n.global.t('error.prizeHistoryMismatch'))
             return
         }
         // 验证抽奖人数是否还够

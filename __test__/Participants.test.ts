@@ -25,6 +25,18 @@ describe('temporary draw participants', () => {
         expect(eligibleParticipants(people, draw)).toEqual([people[2]])
     })
 
+    it('counts normalized employee IDs once and excludes duplicate rows of a winner', () => {
+        const roster = [
+            { ...people[0], uid: ' qa-01 ' },
+            { ...people[1], uid: 'ＱＡ-01' },
+        ]
+        expect(eligibleParticipants(roster, prize)).toEqual([roster[0]])
+        roster[1].isWin = true
+        roster[1].prizeId = ['current']
+        expect(eligibleParticipants(roster, prize)).toEqual([])
+        expect(eligibleParticipants(roster, { ...prize, isAll: true })).toEqual([])
+    })
+
     it('never falls back to everyone for empty or removed selections', () => {
         expect(eligibleParticipants(people, { ...prize, participantIds: [] })).toEqual([])
         expect(eligibleParticipants(people, { ...prize, participantIds: ['missing'] })).toEqual([])

@@ -116,7 +116,7 @@ const prizeStore = usePrizeStore()
           </div>
           <input
             type="checkbox" :checked="item.isUsed" class="border-solid checkbox checkbox-secondary border"
-            @change="changePrizeStatus(item)"
+            @change="changePrizeStatus(item, $event)"
           >
         </label>
         <label class="flex items-center gap-2 whitespace-nowrap form-control">

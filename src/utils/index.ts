@@ -22,6 +22,10 @@ export function filterData(tableData: any[], localRowCount: number) {
     return tableData
 }
 
+export function participantUid(uid: string | number | undefined) {
+    return String(uid ?? '').normalize('NFKC').trim().toUpperCase()
+}
+
 export function addOtherInfo(personList: any[]) {
     const len = personList.length
     for (let i = 0; i < len; i++) {

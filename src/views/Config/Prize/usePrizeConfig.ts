@@ -6,14 +6,14 @@ import { onMounted, ref, watch } from 'vue'
 import { useToast } from 'vue-toast-notification'
 import i18n from '@/locales/i18n'
 import useStore from '@/store'
+import { confirmedPrizeCount } from '@/views/Home/participants'
 
 export function usePrizeConfig() {
     const toast = useToast()
     const imageDbStore = localforage.createInstance({
         name: 'imgStore',
     })
-    const prizeConfig = useStore().prizeConfig
-    const globalConfig = useStore().globalConfig
+    const { globalConfig, personConfig, prizeConfig } = useStore()
     const { getPrizeConfig: localPrizeList, getCurrentPrize: currentPrize } = storeToRefs(prizeConfig)
 
     const { getImageList: localImageList } = storeToRefs(globalConfig)
@@ -22,15 +22,33 @@ export function usePrizeConfig() {
     const prizeList = ref(cloneDeep(localPrizeList.value))
     const selectedPrize = ref<IPrizeConfig | null>()
 
+    function hasConfirmedWinners(item: IPrizeConfig) {
+        return confirmedPrizeCount(personConfig.getAllPersonList, item.id) > 0
+          || confirmedPrizeCount(personConfig.getAlreadyPersonDetail, item.id) > 0
+    }
+
+    function drawSettingsLocked(item: IPrizeConfig) {
+        if (item.isUsedCount === 0 && !hasConfirmedWinners(item))
+            return false
+        toast.warning(i18n.global.t('error.prizeDrawLocked'))
+        return true
+    }
+
     function selectPrize(item: IPrizeConfig) {
-        selectedPrize.value = item
+        if (!drawSettingsLocked(item))
+            selectedPrize.value = item
     }
 
     function closePrizeSettings() {
         selectedPrize.value = null
     }
 
-    function changePrizeStatus(item: IPrizeConfig) {
+    function changePrizeStatus(item: IPrizeConfig, event: Event) {
+        if (hasConfirmedWinners(item)) {
+            (event.target as HTMLInputElement).checked = item.isUsed
+            toast.warning(i18n.global.t('error.prizeDrawLocked'))
+            return
+        }
         item.isUsed ? item.isUsedCount = 0 : item.isUsedCount = item.count
         item.separateCount.countList = []
         item.isUsed = !item.isUsed
@@ -38,8 +56,10 @@ export function usePrizeConfig() {
 
     function submitData(total: number, rounds: Separate[]) {
         const prize = selectedPrize.value
-        if (!prize)
+        if (!prize || drawSettingsLocked(prize)) {
+            closePrizeSettings()
             return
+        }
 
         const savedRounds = prize.separateCount.countList
         const currentCounts = savedRounds.length ? savedRounds.map(round => round.count) : [prize.count]

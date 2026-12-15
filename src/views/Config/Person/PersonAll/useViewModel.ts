@@ -1,7 +1,6 @@
 import type { Ref } from 'vue'
 import type { IPersonConfig } from '@/types/storeType'
 import { storeToRefs } from 'pinia'
-import { v4 as uuidv4 } from 'uuid'
 import { inject, ref, toRaw } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useToast } from 'vue-toast-notification'
@@ -9,8 +8,7 @@ import * as XLSX from 'xlsx'
 import { loadingKey } from '@/components/Loading'
 import i18n from '@/locales/i18n'
 import useStore from '@/store'
-import { addOtherInfo } from '@/utils'
-import { readFileBinary, readLocalFileAsArraybuffer } from '@/utils/file'
+import { addOtherInfo, participantUid } from '@/utils'
 import { winnerPrizes } from '@/utils/prize'
 import { tableColumns } from './columns'
 import ImportExcelWorker from './importExcel.worker?worker'
@@ -21,7 +19,7 @@ export function useViewModel({ exportInputFileRef }: { exportInputFileRef: Ref<H
     const { t } = useI18n()
     const baseUrl = import.meta.env.BASE_URL.replace('./', '/')
     const toast = useToast()
-    const worker: Worker | null = new ImportExcelWorker()
+    let importing = false
     const loading = inject(loadingKey)
     const { personConfig, prizeConfig } = useStore()
     const { getAllPersonList: allPersonList, getAlreadyPersonList: alreadyPersonList } = storeToRefs(personConfig)
@@ -34,68 +32,42 @@ export function useViewModel({ exportInputFileRef }: { exportInputFileRef: Ref<H
         avatar: '',
         identity: '',
     })
-    async function getExcelTemplateContent() {
-        const locale = i18n.global.locale.value
-        if (locale === 'zhCn') {
-            const templateData = await readLocalFileAsArraybuffer(`${baseUrl}人口登记表-zhCn.xlsx`)
-            return templateData
-        }
-        else {
-            const templateData = await readLocalFileAsArraybuffer(`${baseUrl}personListTemplate-en.xlsx`)
-            return templateData
-        }
-    }
-    /// 向worker发送消息
-    function sendWorkerMessage(message: any) {
-        if (worker) {
-            worker.postMessage(message)
-        }
-    }
-    /// 开始导入
-    async function startWorker(data: string) {
+    async function handleFileChange(event: Event) {
+        const file = (event.target as HTMLInputElement).files?.[0]
+        if (!file || importing)
+            return
+
+        importing = true
         loading?.show()
-        getExcelTemplateContent()
-        sendWorkerMessage({ type: 'start', data, templateData: await getExcelTemplateContent() })
-    }
-    /**
-     * 获取用户数据
-     */
-    async function handleFileChange(e: Event) {
-        if (worker) {
-            worker.onmessage = (e) => {
-                if (e.data.type === 'done') {
-                    personConfig.resetPerson()
-                    personConfig.addNotPersonList(e.data.data)
-                    // 提示导入成功
-                    toast.open({
-                        message: t('error.importSuccess'),
-                        type: 'success',
-                        position: 'top-right',
-                    })
-                    // 导入成功后清空file input
-                    clearFileInput()
-                }
-                if (e.data.type === 'error') {
-                    if (e.data.message === 'not right template') {
-                        toast.open({
-                            message: t('error.excelFileError'),
-                            type: 'error',
-                            position: 'top-right',
-                        })
-                        return
-                    }
-                    toast.open({
-                        message: e.data.message || t('error.importFail'),
-                        type: 'error',
-                        position: 'top-right',
-                    })
-                    // toast.warning(e.data.message || '导入错误')
-                }
-                loading?.hide()
+        let worker: Worker | undefined
+        let timer: ReturnType<typeof setTimeout> | undefined
+        try {
+            const data = await file.arrayBuffer()
+            const importer = worker = new ImportExcelWorker()
+            const result = await new Promise<{ type: 'done', data: IPersonConfig[] } | { type: 'error', message: string }>((resolve, reject) => {
+                timer = setTimeout(() => reject(new Error('Excel import timed out')), 30000)
+                importer.onmessage = event => resolve(event.data)
+                importer.onerror = reject
+                importer.onmessageerror = reject
+                importer.postMessage(data, [data])
+            })
+            if (result.type === 'error') {
+                toast.error(t(`error.${result.message}`))
+                return
             }
+            await personConfig.replacePersonList(result.data)
+            toast.success(t('error.importSuccess'))
         }
-        const dataBinary = await readFileBinary(((e.target as HTMLInputElement).files as FileList)[0]!)
-        startWorker(dataBinary)
+        catch {
+            toast.error(t('error.importFail'))
+        }
+        finally {
+            clearTimeout(timer)
+            worker?.terminate()
+            clearFileInput()
+            loading?.hide()
+            importing = false
+        }
     }
     // 清空file input
     function clearFileInput() {
@@ -186,8 +158,17 @@ export function useViewModel({ exportInputFileRef }: { exportInputFileRef: Ref<H
         event.preventDefault()
         // 表单中的验证信息清除
 
-        const personData = addOtherInfo([toRaw(singlePersonData.value)])
-        personData[0].id = uuidv4()
+        const person = toRaw(singlePersonData.value)
+        const uid = participantUid(person.uid)
+        if (!uid || !person.name?.trim()) {
+            toast.error(t('error.incompleteRoster'))
+            return
+        }
+        if (allPersonList.value.some(person => participantUid(person.uid) === uid)) {
+            toast.error(t('error.duplicatePersonUid'))
+            return
+        }
+        const personData = addOtherInfo([{ ...person, uid: person.uid.trim() }])
         personConfig.addOnePerson(personData)
         // singlePersonData.value = {} as IBasePersonConfig
         addOnePersonDrawerRef.closeDrawer()
