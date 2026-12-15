@@ -9,12 +9,15 @@ const props = withDefaults(defineProps<{
     totalNumber?: number
     separatedNumber?: Separate[]
 }>(), {
-    totalNumber: 0,
     separatedNumber: () => [],
 })
-const emit = defineEmits<{ submitData: [rounds: Separate[]] }>()
+const emit = defineEmits<{
+    submitData: [total: number, rounds: Separate[]]
+    cancel: []
+}>()
 const { t } = useI18n()
 const dialog = ref<HTMLDialogElement>()
+const winnerCount = ref(1)
 const roundCounts = ref<(number | string)[]>([])
 const rowHeight = 48
 const { list, containerProps, wrapperProps } = useVirtualList(roundCounts, { itemHeight: rowHeight })
@@ -22,7 +25,7 @@ const { list, containerProps, wrapperProps } = useVirtualList(roundCounts, { ite
 const totalAssigned = computed(() => roundCounts.value.reduce<number>((sum, count) => sum + Number(count), 0))
 const canSave = computed(() => roundCounts.value.length > 0
   && roundCounts.value.every(count => typeof count === 'number' && Number.isInteger(count) && count > 0)
-  && totalAssigned.value === props.totalNumber)
+  && totalAssigned.value === winnerCount.value)
 
 function setRoundCount(event: Event) {
     const input = event.target as HTMLInputElement
@@ -34,16 +37,39 @@ function setRoundCount(event: Event) {
     if (rounds === roundCounts.value.length)
         return
 
-    const base = Math.floor(props.totalNumber / rounds)
-    const remainder = props.totalNumber % rounds
+    distributeWinners(winnerCount.value, rounds)
+}
+
+function distributeWinners(total: number, rounds: number) {
+    const base = Math.floor(total / rounds)
+    const remainder = total % rounds
     roundCounts.value = Array.from({ length: rounds }, (_, index) => base + Number(index < remainder))
+}
+
+function setWinnerCount(event: Event) {
+    const input = event.target as HTMLInputElement
+    if (!input.validity.valid) {
+        input.value = String(winnerCount.value)
+        return
+    }
+    const total = input.valueAsNumber
+    if (total === winnerCount.value)
+        return
+
+    winnerCount.value = total
+    distributeWinners(total, Math.min(total, roundCounts.value.length))
+}
+
+function cancel() {
+    emit('cancel')
+    dialog.value?.close()
 }
 
 function save() {
     if (!canSave.value)
         return
 
-    emit('submitData', roundCounts.value.map((count, index) => ({
+    emit('submitData', winnerCount.value, roundCounts.value.map((count, index) => ({
         id: String(index + 1),
         count: Number(count),
         isUsedCount: 0,
@@ -52,12 +78,14 @@ function save() {
 }
 
 watch(() => props.totalNumber, (total) => {
-    if (!Number.isInteger(total) || total <= 0)
+    if (total === undefined)
         return
 
+    const initialTotal = Number.isInteger(total) && total > 0 ? total : 1
+    winnerCount.value = initialTotal
     const savedCounts = props.separatedNumber.map(item => item.count)
-    roundCounts.value = savedCounts.length ? savedCounts : [total]
-    const remainder = total - totalAssigned.value
+    roundCounts.value = savedCounts.length ? savedCounts : [initialTotal]
+    const remainder = initialTotal - totalAssigned.value
     if (remainder > 0)
         roundCounts.value.unshift(remainder)
     dialog.value?.showModal()
@@ -65,7 +93,7 @@ watch(() => props.totalNumber, (total) => {
 </script>
 
 <template>
-  <dialog ref="dialog" class="modal" aria-labelledby="configure-rounds-title" @cancel.prevent>
+  <dialog ref="dialog" class="modal" aria-labelledby="configure-rounds-title" @cancel.prevent="cancel">
     <form class="modal-box flex max-h-[80vh] flex-col" @submit.prevent="save">
       <h3 id="configure-rounds-title" class="text-lg font-bold">
         {{ t('dialog.configureRounds') }}
@@ -75,12 +103,15 @@ watch(() => props.totalNumber, (total) => {
           {{ t('dialog.roundCount') }}
           <input
             :value="roundCounts.length" class="input input-bordered w-full" type="number"
-            min="1" :max="totalNumber" step="1" required @change="setRoundCount"
+            min="1" :max="winnerCount" step="1" required @change="setRoundCount"
           >
         </label>
         <label class="grid gap-1 text-sm font-medium">
           {{ t('dialog.totalWinners') }}
-          <input :value="totalNumber" class="input input-bordered w-full" type="number" readonly>
+          <input
+            :value="winnerCount" class="input input-bordered w-full" type="number"
+            min="1" step="1" required @change="setWinnerCount"
+          >
         </label>
       </div>
       <div class="mt-4 grid shrink-0 grid-cols-2 gap-4 border-b border-base-300 py-2 text-sm font-medium" aria-hidden="true">
@@ -100,19 +131,22 @@ watch(() => props.totalNumber, (total) => {
             <span>{{ t('dialog.round', { number: index + 1 }) }}</span>
             <input
               v-model.number="roundCounts[index]" class="input input-bordered input-sm w-full" type="number"
-              min="1" :max="totalNumber" step="1" required
+              min="1" :max="winnerCount" step="1" required
               :aria-label="`${t('dialog.round', { number: index + 1 })} ${t('dialog.winnersInRound')}`"
             >
           </label>
         </div>
       </div>
       <p class="mt-3 shrink-0 text-sm" :class="{ 'text-error': !canSave }" aria-live="polite">
-        {{ t('dialog.roundWinnersTotal', { assigned: totalAssigned, total: totalNumber }) }}
+        {{ t('dialog.roundWinnersTotal', { assigned: totalAssigned, total: winnerCount }) }}
       </p>
       <p class="mt-1 shrink-0 text-xs opacity-70">
         {{ t('dialog.dialogSingleDrawLimit', { max: SINGLE_TIME_MAX_PERSON_COUNT }) }}
       </p>
       <div class="modal-action shrink-0">
+        <button type="button" class="btn" @click="cancel">
+          {{ t('button.cancel') }}
+        </button>
         <button type="submit" class="btn btn-primary" :disabled="!canSave">
           {{ t('button.confirm') }}
         </button>

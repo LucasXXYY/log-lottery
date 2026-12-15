@@ -1,4 +1,4 @@
-import type { IPrizeConfig } from '@/types/storeType'
+import type { IPrizeConfig, Separate } from '@/types/storeType'
 import localforage from 'localforage'
 import { cloneDeep } from 'lodash-es'
 import { storeToRefs } from 'pinia'
@@ -24,22 +24,10 @@ export function usePrizeConfig() {
 
     function selectPrize(item: IPrizeConfig) {
         selectedPrize.value = item
-        selectedPrize.value.isUsedCount = 0
-        selectedPrize.value.isUsed = false
+    }
 
-        if (selectedPrize.value.separateCount.countList.length > 1) {
-            return
-        }
-        selectedPrize.value.separateCount = {
-            enable: true,
-            countList: [
-                {
-                    id: '0',
-                    count: item.count,
-                    isUsedCount: 0,
-                },
-            ],
-        }
+    function closePrizeSettings() {
+        selectedPrize.value = null
     }
 
     function changePrizeStatus(item: IPrizeConfig) {
@@ -48,22 +36,25 @@ export function usePrizeConfig() {
         item.isUsed = !item.isUsed
     }
 
-    function changePrizePerson(item: IPrizeConfig) {
-        let indexPrize = -1
-        for (let i = 0; i < prizeList.value.length; i++) {
-            if (prizeList.value[i].id === item.id) {
-                indexPrize = i
-                break
-            }
+    function submitData(total: number, rounds: Separate[]) {
+        const prize = selectedPrize.value
+        if (!prize)
+            return
+
+        const savedRounds = prize.separateCount.countList
+        const currentCounts = savedRounds.length ? savedRounds.map(round => round.count) : [prize.count]
+        const changed = total !== prize.count
+          || rounds.length !== currentCounts.length
+          || rounds.some((round, index) => round.count !== currentCounts[index])
+        if (changed) {
+            Object.assign(prize, {
+                count: total,
+                isUsedCount: 0,
+                isUsed: false,
+                separateCount: { enable: true, countList: rounds },
+            })
         }
-        if (indexPrize > -1) {
-            prizeList.value[indexPrize].separateCount.countList = []
-            prizeList.value[indexPrize].isUsed ? prizeList.value[indexPrize].isUsedCount = prizeList.value[indexPrize].count : prizeList.value[indexPrize].isUsedCount = 0
-        }
-    }
-    function submitData(value: any) {
-        selectedPrize.value!.separateCount.countList = value
-        selectedPrize.value = null
+        closePrizeSettings()
     }
 
     async function getImageDbStore() {
@@ -132,7 +123,7 @@ export function usePrizeConfig() {
         currentPrize,
         selectedPrize,
         submitData,
-        changePrizePerson,
+        closePrizeSettings,
         changePrizeStatus,
         selectPrize,
         localImageList,
