@@ -1,121 +1,83 @@
-<script setup lang='ts'>
+<script setup lang="ts">
 import type { IPrizeConfig } from '@/types/storeType'
-import { ref, watch } from 'vue'
+import { useScroll } from '@vueuse/core'
+import { computed, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import defaultPrizeImage from '@/assets/images/龙.png'
-import { useGsap } from './useGsap'
 
 const props = defineProps<{
-    isMobile: boolean
     localPrizeList: IPrizeConfig[]
+    temporaryPrizes: IPrizeConfig[]
     currentPrize: IPrizeConfig
-    temporaryPrizeShow: boolean
-    addTemporaryPrize: () => void
 }>()
-
-const prizeShow = defineModel<boolean>('prizeShow')
-const scrollContainerRef = ref<any>(null)
-const ulContainerRef = ref<any>(null)
-const isScroll = ref(false)
-const liRefs = ref([])
-
-const {
-    showUpButton,
-    showDownButton,
-    handleScroll,
-} = useGsap(scrollContainerRef, liRefs, isScroll, prizeShow, props.temporaryPrizeShow)
-
-// 获取ulContainerRef的高度
-function getUlContainerHeight() {
-    if (ulContainerRef.value) {
-        return ulContainerRef.value.offsetHeight
-    }
-    return 0
-}
-// 获取scrollContainerRef的高度
-function getScrollContainerHeight() {
-    if (scrollContainerRef.value) {
-        return scrollContainerRef.value.offsetHeight
-    }
-    return 0
-}
-
-function getIsScroll() {
-    const ulHeight = getUlContainerHeight()
-    const scrollHeight = getScrollContainerHeight()
-    if (ulHeight > scrollHeight + 20) {
-        isScroll.value = true
-    }
-    else {
-        isScroll.value = false
-        scrollContainerRef.value.style.height = `${ulHeight}px`
-    }
-}
-
-watch ([prizeShow, () => props.temporaryPrizeShow], (val) => {
-    if (!val[0]) {
+const emit = defineEmits<{
+    activate: [prize: IPrizeConfig]
+    edit: [prize: IPrizeConfig]
+    remove: [id: IPrizeConfig['id']]
+}>()
+const { t } = useI18n()
+const list = ref<HTMLElement>()
+const { arrivedState, measure } = useScroll(list)
+const entries = computed(() => [
+    ...props.temporaryPrizes.map(prize => ({ prize, temporary: true })),
+    ...props.localPrizeList.filter(prize => prize.isShow).map(prize => ({ prize, temporary: false })),
+])
+watch([list, entries, () => props.currentPrize.id], () => {
+    const container = list.value
+    if (!container)
         return
+    const active = container.querySelector<HTMLElement>('.current-prize')
+    if (active && (active.offsetTop < container.scrollTop || active.offsetTop + active.offsetHeight > container.scrollTop + container.clientHeight)) {
+        container.scrollTop = active.offsetTop
     }
-    setTimeout (() => {
-        getIsScroll()
-    }, 0)
-}, { immediate: true })
+    measure()
+}, { flush: 'post' })
 </script>
 
 <template>
-  <transition name="prize-list" class="h-full" :appear="true">
-    <div v-show="prizeShow && !isMobile && !temporaryPrizeShow" class="flex items-center h-full relative ">
-      <div v-if="isScroll" class="w-full h-16 flex justify-center scroll-button scroll-button-up absolute top-0 z-50">
-        <SvgIcon v-show="showUpButton" name="chevron-up" size="64px" class="text-gray-200/80 cursor-pointer" @click="handleScroll(-150)" />
-      </div>
-      <div ref="scrollContainerRef" :class="isScroll ? (showDownButton ? 'scroll-container' : 'scroll-container-end') : 'no-scroll bg-slate-500/50'" class="h-full no-before overflow-y-auto overflow-x-hidden  scroll-smooth hide-scrollbar before:bg-slate-500/50 z-20 rounded-xl">
-        <ul ref="ulContainerRef" class="flex flex-col gap-1 p-2">
-          <li
-            v-for="item in localPrizeList"
-            ref="liRefs" :key="item.id"
-            :class="currentPrize.id === item.id ? 'current-prize' : ''"
+  <div v-if="entries.length" class="flex max-h-full flex-col items-center">
+    <button v-show="!arrivedState.top" class="btn btn-ghost btn-sm" aria-label="↑" @click="list?.scrollBy({ top: -180, behavior: 'smooth' })">
+      <SvgIcon name="chevron-up" size="24px" />
+    </button>
+    <ul ref="list" class="relative flex min-h-0 flex-col gap-2 overflow-y-auto rounded-xl bg-slate-500/50 p-2">
+      <li
+        v-for="{ prize, temporary } in entries" :key="prize.id"
+        class="flex shrink-0 rounded-2xl p-[3px]" :class="{ 'current-prize': currentPrize.id === prize.id }"
+      >
+        <div class="relative flex w-64 items-center gap-2 rounded-2xl bg-base-100 px-3 shadow-xl">
+          <button
+            class="flex h-20 min-w-0 flex-1 items-center gap-3 text-left enabled:cursor-pointer disabled:opacity-60"
+            :aria-pressed="currentPrize.id === prize.id" :disabled="prize.isUsed" :title="prize.name"
+            @click="emit('activate', prize)"
           >
-            <div
-              v-if="item.isShow"
-              class="relative flex flex-row items-center justify-between w-64 h-20 px-3 gap-6 shadow-xl card bg-base-100"
-            >
-              <div
-                v-if="item.isUsed"
-                class="absolute z-50 w-full left-0 h-full bg-gray-800/70 item-mask rounded-xl"
-              />
-              <figure class="w-10 h-10 rounded-xl">
-                <ImageSync v-if="item.picture.url" :img-item="item.picture" />
-                <img
-                  v-else :src="defaultPrizeImage" alt="Prize"
-                  class="object-cover h-full rounded-xl"
-                >
-              </figure>
-              <div class="items-center p-0 card-body">
-                <div class="tooltip tooltip-left w-full pl-1" :data-tip="item.name">
-                  <h2
-                    class="w-24 p-0 m-0 overflow-hidden card-title whitespace-nowrap text-ellipsis"
-                  >
-                    {{ item.name }}
-                  </h2>
-                </div>
-                <p class="absolute z-40 p-0 m-0 text-gray-300/80 mt-9">
-                  {{ item.isUsedCount }}/{{
-                    item.count }}
-                </p>
-                <progress
-                  class="w-full h-6 progress bg-[#52545b] progress-primary" :value="item.isUsedCount"
-                  :max="item.count"
-                />
-              </div>
-            </div>
-          </li>
-        </ul>
-        <div v-if="isScroll" class="h-24" />
-      </div>
-      <div v-if="isScroll" class="w-full h-16 flex justify-center scroll-button scroll-button-down absolute bottom-0 z-50">
-        <SvgIcon v-show="showDownButton" name="chevron-down" size="64px" class="text-gray-200/80 cursor-pointer" @click="handleScroll(150)" />
-      </div>
-    </div>
-  </transition>
+            <span class="h-10 w-10 shrink-0 overflow-hidden rounded-xl">
+              <ImageSync v-if="prize.picture.url" :img-item="prize.picture" />
+              <img v-else :src="defaultPrizeImage" alt="" class="h-full object-cover">
+            </span>
+            <span class="flex min-w-0 flex-1 flex-col">
+              <span class="truncate font-bold">{{ prize.name }}</span>
+              <span class="flex justify-between text-xs">
+                <span>{{ temporary ? t('dialog.temporary') : t('dialog.official') }}</span>
+                <span>{{ prize.isUsedCount }}/{{ prize.count }}</span>
+              </span>
+              <progress class="progress progress-primary mt-1 w-full" :value="prize.isUsedCount" :max="prize.count" />
+            </span>
+          </button>
+          <div v-if="temporary" class="flex flex-col">
+            <button v-if="!prize.isUsed" class="btn btn-ghost btn-sm btn-square" :aria-label="t('tooltip.edit')" @click="emit('edit', prize)">
+              <SvgIcon name="edit" />
+            </button>
+            <button class="btn btn-ghost btn-sm btn-square" :aria-label="t('tooltip.delete')" @click="emit('remove', prize.id)">
+              <SvgIcon name="delete" />
+            </button>
+          </div>
+        </div>
+      </li>
+    </ul>
+    <button v-show="!arrivedState.bottom" class="btn btn-ghost btn-sm" aria-label="↓" @click="list?.scrollBy({ top: 180, behavior: 'smooth' })">
+      <SvgIcon name="chevron-down" size="24px" />
+    </button>
+  </div>
 </template>
 
 <style scoped lang="scss">

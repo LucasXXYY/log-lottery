@@ -20,9 +20,6 @@ export function tableColumns(props: IColumnsProps) {
         {
             label: i18n.global.t('data.avatar'),
             props: 'avatar',
-            formatValue(row: any) {
-                return row.avatar ? `<img src="${row.avatar}" alt="avatar" style="width: 50px; height: 50px;"/>` : '-'
-            },
         },
         {
             label: i18n.global.t('data.department'),
@@ -33,15 +30,20 @@ export function tableColumns(props: IColumnsProps) {
             props: 'identity',
         },
         {
-            label: i18n.global.t('data.prizeName'),
-            props: 'prizeName',
+            label: i18n.global.t('dialog.drawName'),
+            props: 'activity',
             sort: true,
         },
-        props.showPrizeTime && {
-            label: i18n.global.t('data.prizeTime'),
-            props: 'prizeTime',
-
+        {
+            label: i18n.global.t('dialog.prize'),
+            props: 'award',
         },
+        ...(props.showPrizeTime
+            ? [{
+                label: i18n.global.t('data.prizeTime'),
+                props: 'wonAt',
+            }]
+            : []),
         {
             label: i18n.global.t('data.operation'),
             actions: [

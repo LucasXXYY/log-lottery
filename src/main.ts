@@ -9,6 +9,8 @@ import svgIcon from '@/components/SvgIcon/index.vue'
 import i18n from '@/locales/i18n'
 // svg全局组件// 路由
 import router from '@/router'
+import { useGlobalConfig } from '@/store/globalConfig'
+import { usePrizeConfig } from '@/store/prizeConfig'
 import App from './App.vue'
 import './style.css'
 import './style/markdown.css'
@@ -55,4 +57,6 @@ app.use(router)
 app.use(VueDOMPurifyHTML)
 app.use(pinia)
 app.use(i18n)
+useGlobalConfig(pinia).refreshDefaultImages()
+usePrizeConfig(pinia).refreshDefaultImages()
 app.mount('#app')

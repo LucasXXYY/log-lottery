@@ -1,37 +1,22 @@
 import type { IPrizeConfig } from '@/types/storeType'
 import { defineStore } from 'pinia'
-import { defaultCurrentPrize, defaultPrizeList } from './data'
+import { defaultCurrentPrize, defaultPrizeList, refreshDefaultPrizeImage } from './data'
+
+function initialPrizes() {
+    const prizeList = structuredClone(defaultPrizeList)
+    return {
+        prizeList,
+        currentPrize: prizeList[0] ?? defaultCurrentPrize,
+        temporaryPrizes: [] as IPrizeConfig[],
+        temporaryNames: ['游戏一', '游戏二', '游戏三', '活动一', '活动二', '活动三'],
+        lastOfficialId: prizeList[0]?.id,
+        // 兼容旧版只保存一个临时奖项的本地数据
+        temporaryPrize: undefined as IPrizeConfig | undefined,
+    }
+}
 
 export const usePrizeConfig = defineStore('prize', {
-    state() {
-        return {
-            prizeConfig: {
-                prizeList: defaultPrizeList,
-                currentPrize: defaultCurrentPrize,
-                temporaryPrize: {
-                    id: '',
-                    name: '',
-                    sort: 0,
-                    isAll: false,
-                    count: 1,
-                    isUsedCount: 0,
-                    picture: {
-                        id: '-1',
-                        name: '',
-                        url: '',
-                    },
-                    separateCount: {
-                        enable: true,
-                        countList: [],
-                    },
-                    desc: '',
-                    isShow: false,
-                    isUsed: false,
-                    frequency: 1,
-                } as IPrizeConfig,
-            },
-        }
-    },
+    state: () => ({ prizeConfig: initialPrizes() }),
     getters: {
     // 获取全部配置
         getPrizeConfigAll(state) {
@@ -40,6 +25,13 @@ export const usePrizeConfig = defineStore('prize', {
         // 获取奖品列表
         getPrizeConfig(state) {
             return state.prizeConfig.prizeList
+        },
+        prizesById({ prizeConfig }) {
+            const prizes = [...prizeConfig.prizeList, ...prizeConfig.temporaryPrizes]
+            if (prizeConfig.temporaryPrize?.isShow) {
+                prizes.push(prizeConfig.temporaryPrize)
+            }
+            return new Map(prizes.map(prize => [String(prize.id), prize]))
         },
         // 根据id获取配置
         getPrizeConfigById(state) {
@@ -52,15 +44,34 @@ export const usePrizeConfig = defineStore('prize', {
             return state.prizeConfig.currentPrize
         },
         // 获取临时的奖项
-        getTemporaryPrize(state) {
-            return state.prizeConfig.temporaryPrize
+        getTemporaryPrizes(state) {
+            return state.prizeConfig.temporaryPrizes
         },
 
     },
     actions: {
-    // 设置奖项
+        refreshDefaultImages() {
+            const { currentPrize, prizeList, temporaryPrizes } = this.prizeConfig
+            for (const prize of [...prizeList, ...temporaryPrizes, currentPrize]) {
+                const picture = refreshDefaultPrizeImage(prize.picture)
+                if (picture === prize.picture)
+                    continue
+                prize.picture = picture
+                if (prize.id === '005' && prize.name === '特别奖' && prize.desc === '特别奖') {
+                    prize.name = '特等奖'
+                    prize.desc = '特等奖'
+                }
+            }
+        },
+        // 设置奖项
         setPrizeConfig(prizeList: IPrizeConfig[]) {
-            this.prizeConfig.prizeList = prizeList
+            const state = this.prizeConfig
+            const currentId = state.currentPrize.id
+            const wasOfficial = state.prizeList.some(item => item.id === currentId)
+            state.prizeList = prizeList
+            if (wasOfficial && !prizeList.some(item => item.id === currentId)) {
+                this.resumePrize()
+            }
         },
         // 添加奖项
         addPrizeConfig(prizeConfigItem: IPrizeConfig) {
@@ -70,98 +81,74 @@ export const usePrizeConfig = defineStore('prize', {
         deletePrizeConfig(prizeConfigItemId: number | string) {
             this.prizeConfig.prizeList = this.prizeConfig.prizeList.filter(item => item.id !== prizeConfigItemId)
         },
-        // 更新奖项数据
-        updatePrizeConfig(prizeConfigItem: IPrizeConfig) {
-            const prizeListLength = this.prizeConfig.prizeList.length
-            if (prizeConfigItem.isUsed && prizeListLength) {
-                for (let i = 0; i < prizeListLength; i++) {
-                    if (!this.prizeConfig.prizeList[i].isUsed) {
-                        this.setCurrentPrize(this.prizeConfig.prizeList[i])
-                        break
-                    }
+        deleteAllPrizeConfig() {
+            this.prizeConfig.prizeList = []
+        },
+        setCurrentPrize(prize: IPrizeConfig) {
+            const state = this.prizeConfig
+            if (state.prizeList.some(item => item.id === prize.id)) {
+                state.lastOfficialId = prize.id
+            }
+            state.currentPrize = prize
+        },
+        // 从持久化数据恢复时，当前奖项需要重新指向列表中的同一个对象。
+        restoreCurrentPrize() {
+            const state = this.prizeConfig
+            const legacy = state.temporaryPrize
+            if (legacy?.isShow && !state.temporaryPrizes.some(item => item.id === legacy.id)) {
+                state.temporaryPrizes.push(legacy)
+                state.currentPrize = legacy
+            }
+            delete state.temporaryPrize
+            for (const prize of state.temporaryPrizes) {
+                prize.participantIds ??= []
+                if (!prize.separateCount.countList.length) {
+                    prize.batchSize ??= 1
                 }
+            }
+            const current = [...state.prizeList, ...state.temporaryPrizes]
+                .find(item => item.id === state.currentPrize.id && !item.isUsed)
+            if (current) {
+                this.setCurrentPrize(current)
+                return
+            }
+            this.resumePrize()
+        },
+        resumePrize() {
+            const { prizeList, temporaryPrizes, lastOfficialId } = this.prizeConfig
+            const next = prizeList.find(item => item.id === lastOfficialId && !item.isUsed)
+              ?? prizeList.find(item => !item.isUsed)
+              ?? temporaryPrizes.find(item => !item.isUsed)
+              ?? prizeList[0] ?? temporaryPrizes[0]
+            this.setCurrentPrize(next ?? { ...defaultCurrentPrize, id: '', isUsed: true })
+        },
+        updatePrizeConfig(prize: IPrizeConfig) {
+            if (prize.isUsed) {
+                this.resumePrize()
+            }
+        },
+        saveTemporaryPrize(prize: IPrizeConfig) {
+            const list = this.prizeConfig.temporaryPrizes
+            const index = list.findIndex(item => item.id === prize.id)
+            if (index < 0) {
+                list.unshift(prize)
             }
             else {
-                return
+                list[index] = prize
             }
-            this.resetTemporaryPrize()
-        },
-        // 删除全部奖项
-        deleteAllPrizeConfig() {
-            this.prizeConfig.prizeList = [] as IPrizeConfig[]
-        },
-        // 设置当前奖项
-        setCurrentPrize(prizeConfigItem: IPrizeConfig) {
-            this.prizeConfig.currentPrize = prizeConfigItem
-        },
-        // 设置临时奖项
-        setTemporaryPrize(prizeItem: IPrizeConfig) {
-            if (prizeItem.isShow === false) {
-                for (let i = 0; i < this.prizeConfig.prizeList.length; i++) {
-                    if (this.prizeConfig.prizeList[i].isUsed === false) {
-                        this.setCurrentPrize(this.prizeConfig.prizeList[i])
-
-                        break
-                    }
-                }
-                this.resetTemporaryPrize()
-
-                return
+            if (index < 0 || this.getCurrentPrize.id === prize.id) {
+                this.setCurrentPrize(prize)
             }
-
-            this.prizeConfig.temporaryPrize = prizeItem
         },
-        // 重置临时奖项
-        resetTemporaryPrize() {
-            this.prizeConfig.temporaryPrize = {
-                id: '',
-                name: '',
-                sort: 0,
-                isAll: false,
-                count: 1,
-                isUsedCount: 0,
-                picture: {
-                    id: '-1',
-                    name: '',
-                    url: '',
-                },
-                separateCount: {
-                    enable: true,
-                    countList: [],
-                },
-                desc: '',
-                isShow: false,
-                isUsed: false,
-                frequency: 1,
-            } as IPrizeConfig
+        deleteTemporaryPrize(id: IPrizeConfig['id']) {
+            const state = this.prizeConfig
+            state.temporaryPrizes = state.temporaryPrizes.filter(item => item.id !== id)
+            if (state.currentPrize.id === id) {
+                this.resumePrize()
+            }
         },
-        // 重置所有配置
         resetDefault() {
-            this.prizeConfig = {
-                prizeList: defaultPrizeList,
-                currentPrize: defaultCurrentPrize,
-                temporaryPrize: {
-                    id: '',
-                    name: '',
-                    sort: 0,
-                    isAll: false,
-                    count: 1,
-                    isUsedCount: 0,
-                    picture: {
-                        id: '-1',
-                        name: '',
-                        url: '',
-                    },
-                    separateCount: {
-                        enable: true,
-                        countList: [],
-                    },
-                    desc: '',
-                    isShow: false,
-                    isUsed: false,
-                    frequency: 1,
-                } as IPrizeConfig,
-            }
+            this.prizeConfig = initialPrizes()
         },
     },
     persist: {

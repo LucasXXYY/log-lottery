@@ -9,20 +9,14 @@ import { filterData } from '@/utils'
  * @returns 表格数据
  */
 export function initTableData({ allPersonList, rowCount }: { allPersonList: IPersonConfig[], rowCount: number }): IPersonConfig[] {
-    let tableData: IPersonConfig[] = []
     if (allPersonList.length <= 0) {
         return []
     }
-    const totalCount = rowCount * 7
-    const allPersonLength = allPersonList.length
-    if (allPersonLength < totalCount) {
-        tableData = Array.from({ length: totalCount }, () => JSON.parse(JSON.stringify(allPersonList))).flat()
-    }
-    else {
-        tableData = allPersonList.slice(0, totalCount)
-    }
-    tableData = filterData(tableData.slice(0, totalCount), rowCount)
-    return tableData
+    // 每张卡片有独立的坐标，重复展示同一人时复用头像 Blob。
+    const tableData = Array.from({ length: rowCount * 7 }, (_, index) => ({
+        ...allPersonList[index % allPersonList.length],
+    }))
+    return filterData(tableData, rowCount)
 }
 
 /**

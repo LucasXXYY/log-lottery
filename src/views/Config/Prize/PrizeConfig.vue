@@ -5,14 +5,17 @@ import { useI18n } from 'vue-i18n'
 import { HoverTip } from '@/components/index'
 import EditSeparateDialog from '@/components/NumberSeparate/EditSeparateDialog.vue'
 import PageHeader from '@/components/PageHeader/index.vue'
+import TemporaryNames from '@/components/TemporaryNames.vue'
+import { usePrizeConfig as usePrizeStore } from '@/store/prizeConfig'
 import { usePrizeConfig } from './usePrizeConfig'
 
-const { addPrize, resetDefault, delAll, delItem, prizeList, currentPrize, selectedPrize, submitData, changePrizePerson, changePrizeStatus, selectPrize, localImageList } = usePrizeConfig()
+const { addPrize, resetDefault, delAll, delItem, prizeList, currentPrize, selectedPrize, submitData, closePrizeSettings, changePrizeStatus, selectPrize, localImageList } = usePrizeConfig()
 const { t } = useI18n()
+const prizeStore = usePrizeStore()
 </script>
 
 <template>
-  <div>
+  <div class="min-w-0 pe-[4.5rem]">
     <PageHeader :title="t('viewTitle.prizeManagement')">
       <template #buttons>
         <div class="flex w-full gap-3">
@@ -39,20 +42,21 @@ const { t } = useI18n()
         </div>
       </template>
     </PageHeader>
+    <TemporaryNames v-model="prizeStore.prizeConfig.temporaryNames" class="my-4" />
     <VueDraggable
       v-model="prizeList"
       :animation="150"
       handle=".handle"
-      class="p-0 m-0"
+      class="m-0 overflow-x-auto p-0"
     >
       <div
-        v-for="item in prizeList" :key="item.id" class="flex items-center justify-center gap-10 py-5"
+        v-for="item in prizeList" :key="item.id" class="grid min-w-[50rem] grid-cols-[auto_minmax(7.5rem,1fr)_minmax(6rem,8rem)_minmax(12rem,1.6fr)_auto_auto_minmax(4.5rem,auto)] items-center gap-4 px-4 py-5"
         :class="currentPrize.id === item.id ? 'border border-dotted rounded-xl' : null"
       >
         <label class="flex items-center justify-center max-w-xs px-2 handle form-control">
           <Grip class="w-10 h-10 cursor-move handle" />
         </label>
-        <label class="w-1/2 max-w-xs form-control">
+        <label class="min-w-0 form-control">
           <div class="label">
             <span class="label-text">{{ t('table.prizeName') }}</span>
           </div>
@@ -61,7 +65,61 @@ const { t } = useI18n()
             class="w-full max-w-xs input-sm input input-bordered"
           >
         </label>
-        <label class="flex items-center w-1/2 max-w-xs gap-2 form-control">
+        <label class="min-w-0 form-control">
+          <div class="label">
+            <span class="label-text">{{ t('table.image') }}</span>
+          </div>
+          <select v-model="item.picture" class="w-full truncate select select-warning select-sm">
+            <option v-if="item.picture.id" :value="{ id: '', name: '', url: '' }">❌</option>
+            <option disabled selected>{{ t('table.selectPicture') }}</option>
+            <option v-for="picItem in localImageList" :key="picItem.id" :title="picItem.name" class="w-full max-w-full" :value="picItem">
+              <span class="truncate w-option-xs">{{ picItem.name }}</span>
+            </option>
+          </select>
+        </label>
+        <div class="min-w-0">
+          <div class="label gap-2">
+            <span class="label-text whitespace-normal">{{ t('table.prizeRounds') }}</span>
+            <HoverTip :tip="t('tooltip.onceNumberMax')" />
+          </div>
+          <button
+            type="button" class="flex w-full flex-wrap items-center gap-2 rounded-md p-1 text-left hover:bg-base-200 focus-visible:outline"
+            :aria-label="`${item.name} · ${t('dialog.configureRounds')}`"
+            @click="selectPrize(item)"
+          >
+            <span class="shrink-0 text-sm">
+              {{ t('table.prizeRoundCount', { num: item.separateCount.countList.length || 1 }, item.separateCount.countList.length || 1) }}
+            </span>
+            <template v-if="item.separateCount.countList.length">
+              <span
+                v-for="round in item.separateCount.countList" :key="round.id"
+                class="relative inline-flex min-w-8 items-center justify-center overflow-hidden rounded-sm bg-slate-600/60 px-2 py-1"
+                :title="`${t('tooltip.doneCount')}${round.isUsedCount}/${round.count}`"
+              >
+                <span
+                  class="absolute inset-y-0 left-0 bg-blue-300/40"
+                  :style="{ width: `${round.count > 0 ? round.isUsedCount * 100 / round.count : 0}%` }"
+                />
+                <span class="relative">{{ round.count }}</span>
+              </span>
+            </template>
+            <span v-else class="rounded-sm bg-slate-600/60 px-2 py-1">{{ item.count }}</span>
+            <span class="text-sm text-secondary">{{ t('button.setting') }}</span>
+          </button>
+          <div class="tooltip tooltip-bottom mt-1 w-full" :data-tip="`${t('table.isDone')} ${item.isUsedCount}/${item.count}`">
+            <progress class="progress w-full" :value="item.isUsedCount" :max="item.count" />
+          </div>
+        </div>
+        <label class="flex items-center gap-2 whitespace-nowrap form-control">
+          <div class="label">
+            <span class="label-text">{{ t('table.isDone') }}</span>
+          </div>
+          <input
+            type="checkbox" :checked="item.isUsed" class="border-solid checkbox checkbox-secondary border"
+            @change="changePrizeStatus(item, $event)"
+          >
+        </label>
+        <label class="flex items-center gap-2 whitespace-nowrap form-control">
           <div class="label">
             <span class="label-text">{{ t('table.fullParticipation') }}</span>
           </div>
@@ -70,84 +128,18 @@ const { t } = useI18n()
             @change="item.isAll = !item.isAll"
           >
         </label>
-        <label class="w-1/2 max-w-2xl form-control">
-          <div class="label">
-            <span class="label-text">{{ t('table.numberParticipants') }}</span>
-          </div>
-          <input
-            v-model="item.count" type="number" :placeholder="t('placeHolder.winnerCount')" class="w-full max-w-xs p-0 m-0 input-sm input input-bordered"
-            @change="changePrizePerson(item)"
-          >
-          <div class="tooltip tooltip-bottom w-full" :data-tip="`${t('table.isDone') + item.isUsedCount}/${item.count}`">
-            <progress class="progress w-full" :value="item.isUsedCount" :max="item.count" />
-          </div>
-        </label>
-        <label class="flex items-center w-1/2 max-w-xs gap-2 form-control">
-          <div class="label">
-            <span class="label-text">{{ t('table.isDone') }}</span>
-          </div>
-          <input
-            type="checkbox" :checked="item.isUsed" class="border-solid checkbox checkbox-secondary border"
-            @change="changePrizeStatus(item)"
-          >
-        </label>
-        <label class="w-full max-w-xs form-control">
-          <div class="label">
-            <span class="label-text">{{ t('table.image') }}</span>
-          </div>
-          <select v-model="item.picture" class="truncate select select-warning select-sm">
-            <option v-if="item.picture.id" :value="{ id: '', name: '', url: '' }">❌</option>
-            <option disabled selected>{{ t('table.selectPicture') }}</option>
-            <option v-for="picItem in localImageList" :key="picItem.id" :title="picItem.name" class="w-full max-w-full" :value="picItem">
-              <span class="truncate w-option-xs">{{ picItem.name }}</span>
-            </option>
-          </select>
-        </label>
-        <label v-if="item.separateCount" class="w-full max-w-xs form-control">
-          <div class="label">
-            <span class="label-text">{{ t('table.onceNumber') }}</span>
-            <HoverTip
-              :tip="t('tooltip.onceNumberMax')"
-            />
-          </div>
-
-          <div class="flex justify-start w-full h-full" @click="selectPrize(item)">
-            <ul
-              v-if="item.separateCount.countList.length"
-              class="flex flex-wrap w-full h-full gap-1 p-0 pt-1 m-0 cursor-pointer"
-            >
-              <li
-                v-for="se in item.separateCount.countList"
-                :key="se.id" class="relative flex items-center justify-center w-8 h-8 bg-slate-600/60 separated"
-              >
-                <div
-                  class="flex items-center justify-center w-full h-full tooltip"
-                  :data-tip="`${t('tooltip.doneCount') + se.isUsedCount}/${se.count}`"
-                >
-                  <div
-                    class="absolute left-0 z-50 h-full bg-blue-300/80"
-                    :style="`width:${se.isUsedCount * 100 / se.count}%`"
-                  />
-                  <span>{{ se.count }}</span>
-                </div>
-              </li>
-            </ul>
-            <button v-else class="btn btn-secondary btn-xs">{{ t('button.setting') }}</button>
-          </div>
-        </label>
-        <label class="w-full max-w-xs form-control">
-          <div class="label">
-            <span class="label-text">{{ t('table.operation') }}</span>
-          </div>
-          <div class="flex gap-2">
-            <button class="btn btn-error btn-xs" @click="delItem(item)">{{ t('button.delete') }}</button>
-          </div>
-        </label>
+        <button
+          type="button" class="btn btn-error btn-sm min-h-9 min-w-16 justify-self-end"
+          :aria-label="`${t('button.delete')} · ${item.name}`"
+          @click="delItem(item)"
+        >
+          {{ t('button.delete') }}
+        </button>
       </div>
     </VueDraggable>
     <EditSeparateDialog
       :total-number="selectedPrize?.count" :separated-number="selectedPrize?.separateCount.countList"
-      @submit-data="submitData"
+      @submit-data="submitData" @cancel="closePrizeSettings"
     />
   </div>
 </template>

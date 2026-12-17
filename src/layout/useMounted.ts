@@ -12,10 +12,8 @@ import { IndexDb } from '@/utils/dexie'
 export function useMounted(tipDialog: Ref<any>) {
     provide(loadingKey, loadingState)
     const globalConfig = useStore().globalConfig
-    const prizeConfig = useStore().prizeConfig
     const system = useStore().system
     const { getTheme: localTheme } = storeToRefs(globalConfig)
-    const { getPrizeConfig: prizeList, getTemporaryPrize: temporaryPrize } = storeToRefs(prizeConfig)
     const tipDesc = ref('')
     const { t } = useI18n()
     const route = useRoute()
@@ -23,23 +21,6 @@ export function useMounted(tipDialog: Ref<any>) {
     const enableWebsocket = import.meta.env.VITE_ENABLE_WEBSOCKET
     const websocketData = enableWebsocket === 'true' ? useWebsocket() : { data: ref(null) }
     const { data } = websocketData
-    // 设置当前奖列表
-    function setCurrentPrize() {
-        if (prizeList.value.length <= 0) {
-            return
-        }
-        if (temporaryPrize.value && temporaryPrize.value.isShow) {
-            prizeConfig.setCurrentPrize(temporaryPrize.value)
-            return
-        }
-        for (let i = 0; i < prizeList.value.length; i++) {
-            if (!prizeList.value[i].isUsed) {
-                prizeConfig.setCurrentPrize(prizeList.value[i])
-
-                break
-            }
-        }
-    }
     // 判断是否手机端访问
     function judgeMobile() {
         const ua = navigator.userAgent
@@ -78,7 +59,6 @@ export function useMounted(tipDialog: Ref<any>) {
     }, { immediate: true, deep: true })
     onMounted(() => {
         themeChange(localTheme.value.name)
-        setCurrentPrize()
         if (isShowMobileWarn()) {
             tipDialog.value.showDialog()
             tipDesc.value = t('dialog.dialogPCWeb')

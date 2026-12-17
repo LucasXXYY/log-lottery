@@ -1,100 +1,77 @@
 import type { Ref } from 'vue'
 import type { IPersonConfig } from '@/types/storeType'
 import { storeToRefs } from 'pinia'
-import { v4 as uuidv4 } from 'uuid'
-import { inject, ref, toRaw } from 'vue'
+import { inject, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useToast } from 'vue-toast-notification'
 import * as XLSX from 'xlsx'
 import { loadingKey } from '@/components/Loading'
 import i18n from '@/locales/i18n'
 import useStore from '@/store'
-import { addOtherInfo } from '@/utils'
-import { readFileBinary, readLocalFileAsArraybuffer } from '@/utils/file'
+import { addOtherInfo, participantUid } from '@/utils'
+import { winnerPrizes } from '@/utils/prize'
 import { tableColumns } from './columns'
 import ImportExcelWorker from './importExcel.worker?worker'
 
-type IBasePersonConfig = Pick<IPersonConfig, 'uid' | 'name' | 'department' | 'identity' | 'avatar'>
+export type PersonDraft = Pick<IPersonConfig, 'uid' | 'name' | 'department' | 'identity' | 'avatar' | 'avatarFile'>
 
-export function useViewModel({ exportInputFileRef }: { exportInputFileRef: Ref<HTMLInputElement> }) {
+export function useViewModel({ exportInputFileRef, personDrawer }: {
+    exportInputFileRef: Ref<HTMLInputElement>
+    personDrawer: Ref<{ showDrawer: () => void, closeDrawer: () => void } | undefined>
+}) {
     const { t } = useI18n()
     const baseUrl = import.meta.env.BASE_URL.replace('./', '/')
     const toast = useToast()
-    const worker: Worker | null = new ImportExcelWorker()
+    let importing = false
     const loading = inject(loadingKey)
-    const personConfig = useStore().personConfig
+    const { personConfig, prizeConfig } = useStore()
     const { getAllPersonList: allPersonList, getAlreadyPersonList: alreadyPersonList } = storeToRefs(personConfig)
-    const tableColumnList = tableColumns({ handleDeletePerson: delPersonItem })
-    const addPersonModalVisible = ref(false)
-    const singlePersonData = ref<IBasePersonConfig>({
+    const tableColumnList = tableColumns({ handleDeletePerson: delPersonItem, handleEditAvatar: openPersonDrawer })
+    const editingPersonId = ref<IPersonConfig['id']>()
+    const saving = ref(false)
+    const singlePersonData = ref<PersonDraft>({
         uid: '',
         name: '',
         department: '',
         avatar: '',
         identity: '',
     })
-    async function getExcelTemplateContent() {
-        const locale = i18n.global.locale.value
-        if (locale === 'zhCn') {
-            const templateData = await readLocalFileAsArraybuffer(`${baseUrl}人口登记表-zhCn.xlsx`)
-            return templateData
-        }
-        else {
-            const templateData = await readLocalFileAsArraybuffer(`${baseUrl}personListTemplate-en.xlsx`)
-            return templateData
-        }
-    }
-    /// 向worker发送消息
-    function sendWorkerMessage(message: any) {
-        if (worker) {
-            worker.postMessage(message)
-        }
-    }
-    /// 开始导入
-    async function startWorker(data: string) {
+    async function handleFileChange(event: Event) {
+        const file = (event.target as HTMLInputElement).files?.[0]
+        if (!file || importing)
+            return
+
+        importing = true
         loading?.show()
-        getExcelTemplateContent()
-        sendWorkerMessage({ type: 'start', data, templateData: await getExcelTemplateContent() })
-    }
-    /**
-     * 获取用户数据
-     */
-    async function handleFileChange(e: Event) {
-        if (worker) {
-            worker.onmessage = (e) => {
-                if (e.data.type === 'done') {
-                    personConfig.resetPerson()
-                    personConfig.addNotPersonList(e.data.data)
-                    // 提示导入成功
-                    toast.open({
-                        message: t('error.importSuccess'),
-                        type: 'success',
-                        position: 'top-right',
-                    })
-                    // 导入成功后清空file input
-                    clearFileInput()
-                }
-                if (e.data.type === 'error') {
-                    if (e.data.message === 'not right template') {
-                        toast.open({
-                            message: t('error.excelFileError'),
-                            type: 'error',
-                            position: 'top-right',
-                        })
-                        return
-                    }
-                    toast.open({
-                        message: e.data.message || t('error.importFail'),
-                        type: 'error',
-                        position: 'top-right',
-                    })
-                    // toast.warning(e.data.message || '导入错误')
-                }
-                loading?.hide()
+        let worker: Worker | undefined
+        let timer: ReturnType<typeof setTimeout> | undefined
+        try {
+            const data = await file.arrayBuffer()
+            const importer = worker = new ImportExcelWorker()
+            const result = await new Promise<{ type: 'done', data: IPersonConfig[] } | { type: 'error', message: string }>((resolve, reject) => {
+                timer = setTimeout(() => reject(new Error('Excel import timed out')), 30000)
+                importer.onmessage = event => resolve(event.data)
+                importer.onerror = reject
+                importer.onmessageerror = reject
+                importer.postMessage(data, [data])
+            })
+            if (result.type === 'error') {
+                toast.error(t(`error.${result.message}`))
+                return
             }
+            await personConfig.replacePersonList(result.data)
+            toast.success(t('error.importSuccess'))
         }
-        const dataBinary = await readFileBinary(((e.target as HTMLInputElement).files as FileList)[0]!)
-        startWorker(dataBinary)
+        catch {
+            toast.error(t('error.importFail'))
+        }
+        finally {
+            clearTimeout(timer)
+            worker?.terminate()
+            clearFileInput()
+            loading?.hide()
+            importing = false
+        }
     }
     // 清空file input
     function clearFileInput() {
@@ -131,6 +108,8 @@ export function useViewModel({ exportInputFileRef }: { exportInputFileRef: Ref<H
             delete data[i].id
             delete data[i].createTime
             delete data[i].updateTime
+            delete data[i].avatarFile
+            data[i].prizeItems = winnerPrizes(data[i], prizeConfig.prizesById).join(',')
             delete data[i].prizeId
             // 修改字段名称
             if (data[i].isWin) {
@@ -150,7 +129,8 @@ export function useViewModel({ exportInputFileRef }: { exportInputFileRef: Ref<H
             .replaceAll(/department/g, i18n.global.t('data.department'))
             .replaceAll(/name/g, i18n.global.t('data.name'))
             .replaceAll(/identity/g, i18n.global.t('data.identity'))
-            .replaceAll(/prizeName/g, i18n.global.t('data.prizeName'))
+            .replaceAll(/prizeName/g, i18n.global.t('dialog.drawName'))
+            .replaceAll(/prizeItems/g, i18n.global.t('dialog.prize'))
             .replaceAll(/prizeTime/g, i18n.global.t('data.prizeTime'))
 
         data = JSON.parse(dataString)
@@ -179,16 +159,52 @@ export function useViewModel({ exportInputFileRef }: { exportInputFileRef: Ref<H
     function delPersonItem(row: IPersonConfig) {
         personConfig.deletePerson(row)
     }
-    function addOnePerson(addOnePersonDrawerRef: any, event: any) {
-        event.preventDefault()
-        // 表单中的验证信息清除
+    function openPersonDrawer(person?: IPersonConfig) {
+        if (saving.value)
+            return
+        editingPersonId.value = person?.id
+        singlePersonData.value = {
+            uid: person?.uid ?? '',
+            name: person?.name ?? '',
+            department: person?.department ?? '',
+            identity: person?.identity ?? '',
+            avatar: person?.avatar ?? '',
+            avatarFile: person?.avatarFile,
+        }
+        personDrawer.value?.showDrawer()
+    }
 
-        const personData = addOtherInfo([toRaw(singlePersonData.value)])
-        personData[0].id = uuidv4()
-        personConfig.addOnePerson(personData)
-        // singlePersonData.value = {} as IBasePersonConfig
-        addOnePersonDrawerRef.closeDrawer()
-        singlePersonData.value = {} as IBasePersonConfig
+    async function savePerson() {
+        if (saving.value)
+            return
+        saving.value = true
+        const draft = { ...singlePersonData.value, avatar: singlePersonData.value.avatar.trim() }
+        try {
+            if (editingPersonId.value === undefined) {
+                draft.uid = draft.uid.trim()
+                const uid = participantUid(draft.uid)
+                if (!uid || !draft.name.trim()) {
+                    toast.error(t('error.incompleteRoster'))
+                    return
+                }
+                if (allPersonList.value.some(person => participantUid(person.uid) === uid)) {
+                    toast.error(t('error.duplicatePersonUid'))
+                    return
+                }
+                await personConfig.addOnePerson(addOtherInfo([draft]))
+            }
+            else {
+                await personConfig.updateAvatar(editingPersonId.value, draft.avatar, draft.avatarFile)
+            }
+            personDrawer.value?.closeDrawer()
+            toast.success(t('error.success'))
+        }
+        catch {
+            toast.error(t('error.fail'))
+        }
+        finally {
+            saving.value = false
+        }
     }
     return {
         resetData,
@@ -198,8 +214,10 @@ export function useViewModel({ exportInputFileRef }: { exportInputFileRef: Ref<H
         alreadyPersonList,
         allPersonList,
         tableColumnList,
-        addOnePerson,
-        addPersonModalVisible,
+        openPersonDrawer,
+        savePerson,
+        editingPersonId,
+        saving,
         singlePersonData,
         downloadTemplate,
     }

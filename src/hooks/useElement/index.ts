@@ -3,7 +3,8 @@ import { rgba } from '@/utils/color'
 
 interface IUseElementStyle {
     element: any
-    person: IPersonConfig
+    person: IPersonConfig | undefined
+    avatarUrl?: string
     index: number
     patternList: number[]
     patternColor: string
@@ -49,26 +50,36 @@ export function useElementStyle(props: IUseElementStyle) {
         })
     }
     element.children[0].style.fontSize = `${textSize * scale * 0.5}px`
-    if (person.uid) {
-        element.children[0].textContent = person.uid
-    }
-
     element.children[1].style.fontSize = `${textSize * scale}px`
     element.children[1].style.lineHeight = `${textSize * scale * 3}px`
     element.children[1].style.textShadow = `0 0 12px ${rgba(cardColor, 0.95)}`
-    if (person.name) {
-        element.children[1].textContent = person.name
-    }
-
     element.children[2].style.fontSize = `${textSize * scale * 0.5}px`
-    // 设置部门和身份的默认值
-    element.children[2].innerHTML = ''
-    if (person.department || person.identity) {
-        element.children[2].innerHTML = `${person.department ? person.department : ''}<br/>${person.identity ? person.identity : ''}`
-    }
-    element.children[3].src = person.avatar
+    setCardPerson(element, person, props.avatarUrl)
     return element
 }
+
+export function setCardPerson(element: HTMLElement, person?: IPersonConfig, avatarUrl = person?.avatar ?? '') {
+    const [number, name, detail, avatar] = Array.from(element.children)
+    number.textContent = person?.uid ?? ''
+    name.textContent = person?.name ?? ''
+    detail.replaceChildren(person?.department ?? '', document.createElement('br'), person?.identity ?? '')
+    if (!(avatar instanceof HTMLImageElement) || (avatar.getAttribute('src') ?? '') === avatarUrl)
+        return
+
+    function showAvatar(visible: boolean) {
+        avatar.toggleAttribute('hidden', !visible)
+        number.toggleAttribute('hidden', visible)
+        detail.toggleAttribute('hidden', visible)
+        name.classList.toggle('card-avatar-name', visible)
+    }
+    showAvatar(Boolean(avatarUrl))
+    avatar.onerror = () => showAvatar(false)
+    if (avatarUrl)
+        avatar.src = avatarUrl
+    else
+        avatar.removeAttribute('src')
+}
+
 interface CardRule {
     [key: number]: {
         maxLine: number

@@ -6,12 +6,14 @@ export interface IPersonConfig {
     department: string
     identity: string
     avatar: string
+    avatarFile?: Blob
     isWin: boolean
     x: number
     y: number
     createTime: string
     updateTime: string
     prizeName: string[]
+    prizeItems?: string[]
     prizeId: string[]
     prizeTime: string[]
 }
@@ -25,6 +27,8 @@ export interface IPrizeConfig {
     name: string
     sort: number
     isAll: boolean
+    participantIds?: string[]
+    batchSize?: number
     count: number
     isUsedCount: number
     picture: {

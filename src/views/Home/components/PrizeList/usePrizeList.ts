@@ -1,9 +1,11 @@
 import type { IPrizeConfig } from '@/types/storeType'
 import { storeToRefs } from 'pinia'
-import { onMounted, ref } from 'vue'
+import { v4 as uuidv4 } from 'uuid'
+import { ref } from 'vue'
 import i18n from '@/locales/i18n'
 
 import useStore from '@/store'
+import { defaultTemporaryPrize } from '@/store/data'
 
 export function usePrizeList(temporaryPrizeRef: any) {
     const prizeConfig = useStore().prizeConfig
@@ -12,7 +14,7 @@ export function usePrizeList(temporaryPrizeRef: any) {
     const {
         getPrizeConfig: localPrizeList,
         getCurrentPrize: currentPrize,
-        getTemporaryPrize: temporaryPrize,
+        getTemporaryPrizes: temporaryPrizes,
     } = storeToRefs(prizeConfig)
     const {
         getIsShowPrizeList: isShowPrizeList,
@@ -21,79 +23,55 @@ export function usePrizeList(temporaryPrizeRef: any) {
         = storeToRefs(globalConfig)
     const { getIsMobile: isMobile } = storeToRefs(system)
 
-    const selectedPrize = ref<IPrizeConfig | null>(null)
+    function createDraft(prize = defaultTemporaryPrize) {
+        const nextBatch = prize.separateCount.countList.find(batch => batch.count > batch.isUsedCount)
+        return {
+            ...prize,
+            batchSize: prize.batchSize ?? (nextBatch ? nextBatch.count - nextBatch.isUsedCount : 1),
+            participantIds: prize.participantIds?.slice() ?? [],
+            separateCount: {
+                ...prize.separateCount,
+                countList: prize.separateCount.countList.map(batch => ({ ...batch })),
+            },
+        }
+    }
+    const draft = ref<IPrizeConfig>(createDraft())
     const prizeShow = ref(structuredClone(isShowPrizeList.value))
 
-    function addTemporaryPrize() {
+    function addTemporaryPrize(prize = defaultTemporaryPrize) {
+        draft.value = createDraft(prize)
         temporaryPrizeRef.value.showDialog()
     }
 
-    function deleteTemporaryPrize() {
-        temporaryPrize.value.isShow = false
-        prizeConfig.setTemporaryPrize(temporaryPrize.value)
-    }
     function submitTemporaryPrize() {
-        if (!temporaryPrize.value.name || !temporaryPrize.value.count) {
+        if (!draft.value.name.trim() || !Number.isInteger(draft.value.count) || draft.value.count <= draft.value.isUsedCount) {
             // eslint-disable-next-line no-alert
             alert(i18n.global.t('error.completeInformation'))
-            return
+            return false
         }
-        temporaryPrize.value.isShow = true
-        temporaryPrize.value.id = new Date().getTime().toString()
-        prizeConfig.setCurrentPrize(temporaryPrize.value)
-    }
-    function selectPrize(item: IPrizeConfig) {
-        selectedPrize.value = item
-        selectedPrize.value.isUsedCount = 0
-        selectedPrize.value.isUsed = false
-
-        if (selectedPrize.value.separateCount.countList.length > 1) {
-            return
+        const prize = draft.value
+        prize.name = prize.name.trim()
+        if (!prize.isShow) {
+            prize.id = uuidv4()
         }
-        selectedPrize.value.separateCount = {
-            enable: true,
-            countList: [
-                {
-                    id: '0',
-                    count: item.count,
-                    isUsedCount: 0,
-                },
-            ],
-        }
+        prize.isShow = true
+        prizeConfig.saveTemporaryPrize(prize)
+        prizeShow.value = true
+        return true
     }
-    function submitData(value: any) {
-        selectedPrize.value!.separateCount.countList = value
-        selectedPrize.value = null
-    }
-    function changePersonCount() {
-        temporaryPrize.value.separateCount.countList = []
-    }
-    function setCurrentPrize() {
-        for (let i = 0; i < localPrizeList.value.length; i++) {
-            if (localPrizeList.value[i].isUsedCount < localPrizeList.value[i].count) {
-                prizeConfig.setCurrentPrize(localPrizeList.value[i])
-
-                return
-            }
-        }
-    }
-    onMounted(() => {
-        setCurrentPrize()
-    })
+    prizeConfig.restoreCurrentPrize()
 
     return {
-        temporaryPrize,
-        changePersonCount,
-        selectPrize,
+        temporaryPrizes,
+        draft,
         currentPrize,
         localImageList,
         addTemporaryPrize,
         submitTemporaryPrize,
-        submitData,
-        deleteTemporaryPrize,
+        deleteTemporaryPrize: prizeConfig.deleteTemporaryPrize,
+        activatePrize: prizeConfig.setCurrentPrize,
         prizeShow,
         localPrizeList,
         isMobile,
-        selectedPrize,
     }
 }

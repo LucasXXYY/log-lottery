@@ -5,6 +5,7 @@ import HeaderTitle from './components/HeaderTitle/index.vue'
 import OptionButton from './components/OptionsButton/index.vue'
 import PrizeList from './components/PrizeList/index.vue'
 import StarsBackground from './components/StarsBackground/index.vue'
+import { LotteryStatus } from './type'
 import { useViewModel } from './useViewModel'
 import 'vue-toast-notification/dist/theme-sugar.css'
 
@@ -38,7 +39,7 @@ const { getTopTitle: topTitle, getTextColor: textColor, getTextSize: textSize, g
     />
   </div>
   <StarsBackground :home-background="homeBackground" />
-  <PrizeList class="absolute left-0 top-32" />
+  <PrizeList :inert="currentStatus === LotteryStatus.running || currentStatus === LotteryStatus.end" class="absolute left-0 top-32" />
 </template>
 
 <style scoped lang="scss">
